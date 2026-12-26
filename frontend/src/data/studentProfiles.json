@@ -1,0 +1,50 @@
+[
+  {
+    "id": "demo-ananya",
+    "name": "Ananya Rao",
+    "branch": "AI & Data Science",
+    "degree": "B.Tech",
+    "year": 2,
+    "cgpa": 7.6,
+    "cgpaScale": "10",
+    "location": "Bengaluru, India",
+    "openToRemote": true,
+    "skills": ["Python", "Machine Learning", "SQL", "React"],
+    "interests": ["AI", "Data Science", "Open Source"],
+    "careerGoal": "ML Engineer",
+    "preferredTypes": ["Internship", "Hackathon", "Research", "Scholarship"],
+    "experienceLevel": "Beginner"
+  },
+  {
+    "id": "alternate-rohan",
+    "name": "Rohan Sharma",
+    "branch": "Mechanical Engineering",
+    "degree": "B.Tech",
+    "year": 3,
+    "cgpa": 8.7,
+    "cgpaScale": "10",
+    "location": "Pune, India",
+    "openToRemote": false,
+    "skills": ["CAD", "MATLAB", "Python", "Robotics", "Finite Element Analysis"],
+    "interests": ["Robotics", "Automotive", "Clean Energy"],
+    "careerGoal": "Robotics Systems Designer",
+    "preferredTypes": ["Internship", "Research", "Competition"],
+    "experienceLevel": "Intermediate"
+  },
+  {
+    "id": "alternate-priya",
+    "name": "Priya Sundaram",
+    "branch": "Finance & Analytics",
+    "degree": "B.Com Honours",
+    "year": 4,
+    "cgpa": 8.2,
+    "cgpaScale": "10",
+    "location": "Mumbai, India",
+    "openToRemote": true,
+    "skills": ["Financial Modeling", "SQL", "Excel", "Python", "Tableau"],
+    "interests": ["Fintech", "Quantitative Research", "Venture Capital"],
+    "careerGoal": "Financial Analyst",
+    "preferredTypes": ["Internship", "Fellowship", "Scholarship"],
+    "experienceLevel": "Intermediate"
+  }
+]
