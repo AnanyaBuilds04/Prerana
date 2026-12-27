@@ -192,6 +192,7 @@ class DatabaseRepository:
                     experience_level TEXT NOT NULL DEFAULT 'Beginner',
                     is_current INTEGER NOT NULL DEFAULT 0,
                     is_demo INTEGER NOT NULL DEFAULT 0,
+                    email_unsubscribed INTEGER NOT NULL DEFAULT 0,
                     created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
                 );
@@ -257,6 +258,13 @@ class DatabaseRepository:
                 );
                 """
             )
+            if "email_unsubscribed" not in {
+                r["name"]
+                for r in conn.execute("PRAGMA table_info(students)").fetchall()
+            }:
+                conn.execute(
+                    "ALTER TABLE students ADD COLUMN email_unsubscribed INTEGER NOT NULL DEFAULT 0"
+                )
             existing_cols = {
                 r[1] for r in conn.execute("PRAGMA table_info(opportunities)").fetchall()
             }
@@ -640,6 +648,67 @@ class DatabaseRepository:
                 return True
             return bool(row["is_demo"])
 
+    def is_student_unsubscribed(self, student_id: str) -> bool:
+        cleaned = (student_id or "").strip()
+        if not cleaned:
+            return True
+
+        if self.supabase:
+            try:
+                res = (
+                    self.supabase.table("students")
+                    .select("email_unsubscribed")
+                    .eq("id", cleaned)
+                    .limit(1)
+                    .execute()
+                )
+                if res.data and res.data[0].get("email_unsubscribed"):
+                    return True
+            except Exception:
+                pass
+            return False
+
+        with self._get_sqlite_conn() as conn:
+            row = conn.execute(
+                "SELECT email_unsubscribed FROM students WHERE id = ?", (cleaned,)
+            ).fetchone()
+            return bool(row and row["email_unsubscribed"])
+
+    def set_student_unsubscribed(self, student_id: str, unsubscribed: bool = True) -> bool:
+        cleaned = (student_id or "").strip()
+        if not cleaned or self.is_demo_student(cleaned):
+            return False
+
+        if self.supabase:
+            try:
+                user_resp = self.supabase.auth.admin.get_user_by_id(cleaned)
+                existing_meta = dict(
+                    getattr(getattr(user_resp, "user", None), "user_metadata", None) or {}
+                )
+                existing_meta["email_reminders_unsubscribed"] = bool(unsubscribed)
+                self.supabase.auth.admin.update_user_by_id(
+                    cleaned,
+                    {"user_metadata": existing_meta},
+                )
+            except Exception as exc:
+                print(f"[UNSUBSCRIBE] Auth metadata update warning for {cleaned}: {exc}")
+
+            try:
+                self.supabase.table("students").update(
+                    {"email_unsubscribed": bool(unsubscribed)}
+                ).eq("id", cleaned).execute()
+            except Exception:
+                pass
+            return True
+
+        with self._get_sqlite_conn() as conn:
+            conn.execute(
+                "UPDATE students SET email_unsubscribed = ? WHERE id = ?",
+                (1 if unsubscribed else 0, cleaned),
+            )
+            conn.commit()
+        return True
+
     def list_students_with_email(self) -> List[StudentProfile]:
         if self.supabase:
             res = self.supabase.table("students").select("*").execute()
@@ -647,6 +716,7 @@ class DatabaseRepository:
                 _row_to_student(r)
                 for r in (res.data or [])
                 if not r.get("is_demo")
+                and not r.get("email_unsubscribed")
                 and r.get("id") not in DEMO_STUDENT_IDS
                 and not str(r.get("id") or "").startswith(("demo-", "alternate-"))
                 and not is_placeholder_email(r.get("email"))
@@ -656,6 +726,7 @@ class DatabaseRepository:
                 """
                 SELECT * FROM students
                 WHERE is_demo = 0
+                  AND COALESCE(email_unsubscribed, 0) = 0
                   AND email IS NOT NULL
                   AND TRIM(email) != ''
                 """

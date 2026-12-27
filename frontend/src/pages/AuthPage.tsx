@@ -43,10 +43,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [alreadyRegistered, setAlreadyRegistered] = useState(false);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setError(null);
+    setAlreadyRegistered(false);
     setInfoMessage(null);
   }, [mode]);
 
@@ -65,6 +67,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setAlreadyRegistered(false);
     setInfoMessage(null);
 
     try {
@@ -79,18 +82,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
         if (password !== confirmPassword) {
           throw new Error('Passwords do not match.');
         }
-        const res = await signUpWithEmail(email, password);
-        if (res.needsEmailVerification) {
-          setInfoMessage(
-            'Account created! Please check your email inbox and click the verification link to continue to onboarding.'
-          );
-        } else {
-          navigate('/onboarding', { replace: true });
-        }
+        await signUpWithEmail(email, password);
+        navigate('/onboarding', { replace: true });
       } else if (mode === 'forgot-password') {
         await sendPasswordReset(email);
         setInfoMessage(
-          'Password reset link sent! Check your email inbox and open the link to choose a new password.'
+          'Password reset link sent! Open the link in your email to set a new password.'
         );
       } else if (mode === 'reset-password') {
         if (password.length < 6) {
@@ -103,7 +100,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
         navigate('/dashboard', { replace: true });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Authentication failed. Please try again.');
+      const msg =
+        err instanceof Error ? err.message : 'Authentication failed. Please try again.';
+      const lower = msg.toLowerCase();
+      if (
+        mode === 'signup' &&
+        (lower.includes('already registered') ||
+          lower.includes('already exists') ||
+          lower.includes('already been registered'))
+      ) {
+        setAlreadyRegistered(true);
+        setError('An account with this email is already registered.');
+      } else {
+        setError(msg);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -163,7 +173,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode }) => {
               className="p-3.5 rounded-xl bg-terracotta/10 border border-terracotta/30 text-xs text-terracotta flex items-start gap-2"
             >
               <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-              <span>{error}</span>
+              <div className="space-y-1">
+                <span>{error}</span>
+                {alreadyRegistered && (
+                  <div>
+                    <Link
+                      to="/login"
+                      className="font-bold text-deep-brown underline hover:text-warm-brown"
+                    >
+                      Log in to your existing account →
+                    </Link>
+                  </div>
+                )}
+              </div>
             </div>
           )}
 

@@ -147,10 +147,10 @@ export const SavedPage: React.FC = () => {
                 <Calendar className="w-4 h-4 text-warm-brown flex-shrink-0" />
                 <span className="text-deep-brown font-medium">
                   {isDemo
-                    ? 'Email reminders are disabled in Demo Preview (confirmed real accounts only).'
+                    ? 'Email reminders are disabled in Demo Preview (real accounts only).'
                     : authUser?.email || profile?.email
                     ? `Daily deadline email reminders active for ${authUser?.email || profile?.email}`
-                    : 'Confirm your login email to receive daily deadline reminder emails.'}
+                    : 'Sign in with your account email to receive daily deadline reminder emails.'}
                 </span>
               </div>
               <Link

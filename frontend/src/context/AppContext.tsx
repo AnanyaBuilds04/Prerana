@@ -32,10 +32,6 @@ export interface ToastMessage {
   type?: 'success' | 'info' | 'warning' | 'error';
 }
 
-interface AuthResult {
-  needsEmailVerification?: boolean;
-}
-
 interface AppContextType {
   authUser: User | null;
   loadingAuth: boolean;
@@ -56,7 +52,7 @@ interface AppContextType {
   lastRankUpdateBanner: string | null;
   dismissRankBanner: () => void;
   // Auth actions
-  signUpWithEmail: (email: string, password: string) => Promise<AuthResult>;
+  signUpWithEmail: (email: string, password: string) => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
   signOutUser: () => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
@@ -258,45 +254,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async function bootstrap() {
       setLoadingOpportunities(true);
       setOpportunitiesError(null);
+
+      const oppsPromise = fetchOpportunities();
+      const sessionPromise = supabase
+        ? supabase.auth.getSession()
+        : Promise.resolve({ data: { session: null } });
+
       let loadedOpps: Opportunity[] = [];
-      try {
-        loadedOpps = await fetchOpportunities();
-        if (isMounted) {
-          setOpportunities(loadedOpps);
-        }
-      } catch (err) {
-        if (isMounted) {
-          setOpportunitiesError(
-            err instanceof Error ? err.message : 'Unable to load opportunities right now.'
-          );
-        }
-      } finally {
-        if (isMounted) {
-          setLoadingOpportunities(false);
-        }
+      const [oppsRes, sessionRes] = await Promise.allSettled([oppsPromise, sessionPromise]);
+
+      if (!isMounted) return;
+
+      if (oppsRes.status === 'fulfilled') {
+        loadedOpps = oppsRes.value;
+        setOpportunities(loadedOpps);
+      } else {
+        setOpportunitiesError(
+          oppsRes.reason instanceof Error
+            ? oppsRes.reason.message
+            : 'Unable to load opportunities right now.'
+        );
       }
+      setLoadingOpportunities(false);
 
       if (!supabase) {
-        if (isMounted) {
-          setLoadingAuth(false);
-          const demoKey =
-            typeof window !== 'undefined' && window.sessionStorage
-              ? window.sessionStorage.getItem(DEMO_SESSION_KEY)
-              : null;
-          if (demoKey) {
-            await loadDemoPreviewState(demoKey, loadedOpps, false);
-          } else {
-            setLoadingProfile(false);
-          }
+        setLoadingAuth(false);
+        const demoKey =
+          typeof window !== 'undefined' && window.sessionStorage
+            ? window.sessionStorage.getItem(DEMO_SESSION_KEY)
+            : null;
+        if (demoKey) {
+          await loadDemoPreviewState(demoKey, loadedOpps, false);
+        } else {
+          setLoadingProfile(false);
         }
         return;
       }
 
       try {
-        const { data } = await supabase.auth.getSession();
-        if (!isMounted) return;
-
-        const sessionUser = data.session?.user ?? null;
+        const sessionUser =
+          sessionRes.status === 'fulfilled'
+            ? sessionRes.value.data.session?.user ?? null
+            : null;
         setAuthUser(sessionUser);
         setLoadingAuth(false);
 
@@ -393,7 +392,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [authUser, isDemo, profile, savedIds]);
 
   const signUpWithEmail = useCallback(
-    async (email: string, password: string): Promise<AuthResult> => {
+    async (email: string, password: string): Promise<void> => {
       if (!supabase) {
         throw new Error(
           'Supabase Auth is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
@@ -403,21 +402,38 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (typeof window !== 'undefined' && window.sessionStorage) {
         window.sessionStorage.removeItem(DEMO_SESSION_KEY);
       }
-      const redirectTo = getAuthRedirectUrl('/onboarding');
+      const trimmedEmail = email.trim();
       const { data, error } = await supabase.auth.signUp({
-        email: email.trim(),
+        email: trimmedEmail,
         password,
-        options: { emailRedirectTo: redirectTo },
+        options: { emailRedirectTo: getAuthRedirectUrl('/onboarding') },
       });
       if (error) {
         throw new Error(error.message);
       }
-      if (data.session?.user) {
-        setAuthUser(data.session.user);
-        await loadAuthenticatedAccount(data.session.user);
-        return { needsEmailVerification: false };
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error('User already registered');
       }
-      return { needsEmailVerification: true };
+
+      // Immediately log the new user in (no email confirmation step)
+      let activeUser = data.session?.user ?? null;
+      if (!activeUser) {
+        const signInRes = await supabase.auth.signInWithPassword({
+          email: trimmedEmail,
+          password,
+        });
+        if (signInRes.error) {
+          throw new Error(signInRes.error.message);
+        }
+        activeUser = signInRes.data.user ?? null;
+      }
+
+      if (!activeUser) {
+        throw new Error('Account created, but automatic login failed. Please log in.');
+      }
+
+      setAuthUser(activeUser);
+      await loadAuthenticatedAccount(activeUser);
     },
     [loadAuthenticatedAccount]
   );
@@ -439,6 +455,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       if (error) {
         throw new Error(error.message);
+      }
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        throw new Error('User already registered');
       }
       if (data.user) {
         setAuthUser(data.user);

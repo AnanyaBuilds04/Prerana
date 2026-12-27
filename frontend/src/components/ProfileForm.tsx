@@ -358,7 +358,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
               <p className="text-[11px] text-muted-brown mt-1">
                 {isDemo
                   ? 'Demo accounts never receive email reminders.'
-                  : 'Reminders are sent only to your confirmed Supabase Auth login email.'}
+                  : 'Reminders go to your signed-in account email, with an unsubscribe link in every email.'}
               </p>
             </div>
           </div>

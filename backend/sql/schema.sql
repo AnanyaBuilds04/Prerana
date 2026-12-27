@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS public.students (
     experience_level TEXT NOT NULL DEFAULT 'Beginner' CHECK (experience_level IN ('Beginner', 'Intermediate', 'Advanced')),
     is_current BOOLEAN NOT NULL DEFAULT FALSE,
     is_demo BOOLEAN NOT NULL DEFAULT FALSE,
+    email_unsubscribed BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

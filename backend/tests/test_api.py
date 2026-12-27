@@ -24,16 +24,16 @@ def client(tmp_path_factory):
     from app.database import db
 
     token_map = {
-        "token-alice": auth_module.AuthenticatedUser(id="uid-alice", email="alice@college.edu", email_confirmed=True),
-        "token-bob": auth_module.AuthenticatedUser(id="uid-bob", email="bob@college.edu", email_confirmed=True),
-        "token-lifecycle": auth_module.AuthenticatedUser(id="uid-lifecycle", email="student.test@iit.ac.in", email_confirmed=True),
-        "token-ml": auth_module.AuthenticatedUser(id="uid-ml", email="ml@college.edu", email_confirmed=True),
-        "token-filter": auth_module.AuthenticatedUser(id="uid-filter", email="filter@college.edu", email_confirmed=True),
-        "token-saved": auth_module.AuthenticatedUser(id="uid-saved", email="saved@college.edu", email_confirmed=True),
-        "token-reminder": auth_module.AuthenticatedUser(id="uid-reminder", email="real.student@gmail.com", email_confirmed=True),
-        "token-ist": auth_module.AuthenticatedUser(id="uid-ist-deadline-test", email="ist.student@iit.ac.in", email_confirmed=True),
-        "token-unconfirmed": auth_module.AuthenticatedUser(id="uid-unconfirmed", email="unconfirmed.student@gmail.com", email_confirmed=False),
-        "token-placeholder": auth_module.AuthenticatedUser(id="uid-placeholder", email="fake.user@example.com", email_confirmed=True),
+        "token-alice": auth_module.AuthenticatedUser(id="uid-alice", email="alice@college.edu"),
+        "token-bob": auth_module.AuthenticatedUser(id="uid-bob", email="bob@college.edu"),
+        "token-lifecycle": auth_module.AuthenticatedUser(id="uid-lifecycle", email="student.test@iit.ac.in"),
+        "token-ml": auth_module.AuthenticatedUser(id="uid-ml", email="ml@college.edu"),
+        "token-filter": auth_module.AuthenticatedUser(id="uid-filter", email="filter@college.edu"),
+        "token-saved": auth_module.AuthenticatedUser(id="uid-saved", email="saved@college.edu"),
+        "token-reminder": auth_module.AuthenticatedUser(id="uid-reminder", email="real.student@gmail.com"),
+        "token-ist": auth_module.AuthenticatedUser(id="uid-ist-deadline-test", email="ist.student@iit.ac.in"),
+        "token-unsubscribed": auth_module.AuthenticatedUser(id="uid-unsubscribed", email="unsub.user@gmail.com", email_unsubscribed=True),
+        "token-placeholder": auth_module.AuthenticatedUser(id="uid-placeholder", email="fake.user@example.com"),
     }
     users_by_id = {u.id: u for u in token_map.values()}
 
@@ -629,9 +629,11 @@ def test_deadline_visibility_sorting_filtering_notifications_and_reminders(clien
     assert "7 days left" in email_body
 
 
-def test_email_notifications_only_for_real_confirmed_accounts(client: TestClient, monkeypatch):
+def test_email_notifications_real_users_demo_block_and_unsubscribe(client: TestClient, monkeypatch):
     from datetime import timedelta
+    import re
 
+    from app.auth import create_unsubscribe_token
     from app.config import settings
     from app.database import db
     from app.schemas import EligibilityRules, Opportunity, StudentProfile
@@ -678,11 +680,11 @@ def test_email_notifications_only_for_real_confirmed_accounts(client: TestClient
     db.save_opportunity("demo-ananya", urgent_id)
     assert resolve_verified_recipient_email("demo-ananya") is None
 
-    # 2. Unconfirmed Supabase Auth account MUST NEVER receive email
-    unconf_h = _auth_header("token-unconfirmed")
-    client.put("/api/students/me", json=_base_profile("Unconfirmed User"), headers=unconf_h)
-    client.post(f"/api/saved/{urgent_id}", headers=unconf_h)
-    assert resolve_verified_recipient_email("uid-unconfirmed") is None
+    # 2. Unsubscribed account MUST NEVER receive email
+    unsub_h = _auth_header("token-unsubscribed")
+    client.put("/api/students/me", json=_base_profile("Unsubscribed User"), headers=unsub_h)
+    client.post(f"/api/saved/{urgent_id}", headers=unsub_h)
+    assert resolve_verified_recipient_email("uid-unsubscribed") is None
 
     # 3. Placeholder @example.com account MUST NEVER receive email
     place_h = _auth_header("token-placeholder")
@@ -690,8 +692,8 @@ def test_email_notifications_only_for_real_confirmed_accounts(client: TestClient
     client.post(f"/api/saved/{urgent_id}", headers=place_h)
     assert resolve_verified_recipient_email("uid-placeholder") is None
 
-    # 4. Real confirmed user (Alice): even if DB email column had a typed/stale email,
-    # sending uses ONLY Supabase Auth's confirmed email (alice@college.edu)
+    # 4. Real logged-in user (Alice): even if DB email column had a typed/stale email,
+    # sending uses ONLY Supabase Auth's email (alice@college.edu) and works without email confirmation
     alice_h = _auth_header("token-alice")
     alice_payload = _base_profile("Alice Email Test")
     alice_payload["email"] = "typed.wrong@example.com"
@@ -700,28 +702,49 @@ def test_email_notifications_only_for_real_confirmed_accounts(client: TestClient
     client.post(f"/api/saved/{urgent_id}", headers=alice_h)
     assert resolve_verified_recipient_email("uid-alice") == "alice@college.edu"
 
-    # Simulate SMTP enabled and capture every email actually attempted
+    # Simulate SMTP enabled and capture full EmailMessage objects
     sent_messages = []
     monkeypatch.setattr(settings, "SMTP_USER", "alerts@prerana.org")
     monkeypatch.setattr(settings, "SMTP_PASSWORD", "real-app-secret")
     monkeypatch.setattr(
         "app.services.reminder_service._send_smtp_email",
-        lambda m: sent_messages.append((str(m["To"]), str(m["Subject"]))),
+        lambda m: sent_messages.append(m),
     )
 
     send_daily_deadline_reminders()
 
-    recipients = [to for to, _ in sent_messages]
+    recipients = [str(m["To"]) for m in sent_messages]
     assert "alice@college.edu" in recipients
     assert "ananya.demo@gmail.com" not in recipients
-    assert "unconfirmed.student@gmail.com" not in recipients
+    assert "unsub.user@gmail.com" not in recipients
     assert "fake.user@example.com" not in recipients
     assert "typed.wrong@example.com" not in recipients
 
-    # Direct notification email guard also refuses demo and unconfirmed accounts
+    alice_msg = next(m for m in sent_messages if str(m["To"]) == "alice@college.edu")
+    body = alice_msg.get_content()
+    assert "/api/reminders/unsubscribe?token=" in body
+    assert "List-Unsubscribe" in alice_msg
+
+    # 5. Tampered unsubscribe token returns 400; valid unsubscribe token unsubscribes Alice cleanly
+    bad_unsub = client.get("/api/reminders/unsubscribe?token=forged.token")
+    assert bad_unsub.status_code == 400
+
+    match = re.search(r"/api/reminders/unsubscribe\?token=([^\s>]+)", body)
+    assert match is not None
+    token_str = match.group(1)
+    assert token_str == create_unsubscribe_token("uid-alice")
+
+    good_unsub = client.get(f"/api/reminders/unsubscribe?token={token_str}")
+    assert good_unsub.status_code == 200
+    assert "unsubscribed" in good_unsub.text.lower()
+    assert resolve_verified_recipient_email("uid-alice") is None
+
+    # Re-verify demo/unsubscribed refusal in send_verified_notification_email
     demo_msg = _build_reminder_email(StudentProfile(**demo_tpl), [], recipient_email="ananya.demo@gmail.com")
     assert send_verified_notification_email("demo-ananya", demo_msg) is None
-    assert send_verified_notification_email("uid-unconfirmed", demo_msg) is None
-    assert send_verified_notification_email("uid-placeholder", demo_msg) is None
+    assert send_verified_notification_email("uid-alice", demo_msg) is None
+
+    # Reset Alice's unsubscribe flag so other tests aren't affected
+    db.set_student_unsubscribed("uid-alice", False)
 
 

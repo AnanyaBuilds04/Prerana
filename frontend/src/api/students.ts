@@ -1,4 +1,4 @@
-import { ApiError, apiClient, USE_MOCK } from './client';
+import { apiClient, USE_MOCK } from './client';
 import { MockApiAdapter } from './mock/mockAdapter';
 import { StudentProfile } from '../types';
 
@@ -6,14 +6,7 @@ export async function fetchCurrentStudent(): Promise<StudentProfile | null> {
   if (USE_MOCK) {
     return MockApiAdapter.getCurrentStudent();
   }
-  try {
-    return await apiClient<StudentProfile | null>('/api/students/me');
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 401) {
-      return null;
-    }
-    throw err;
-  }
+  return apiClient<StudentProfile | null>('/api/students/me');
 }
 
 export async function updateStudentProfile(

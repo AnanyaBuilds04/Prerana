@@ -1,6 +1,8 @@
 -- Non-destructive migration: enable Row Level Security on existing PRERANA Supabase tables.
 -- Safe to run on live database; preserves all existing opportunities and data.
 
+ALTER TABLE public.students ADD COLUMN IF NOT EXISTS email_unsubscribed BOOLEAN NOT NULL DEFAULT FALSE;
+
 ALTER TABLE public.students ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.saved_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.applications ENABLE ROW LEVEL SECURITY;

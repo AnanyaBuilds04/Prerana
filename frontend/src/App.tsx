@@ -22,29 +22,26 @@ const FullPageLoader: React.FC = () => (
   </div>
 );
 
-function urlHasAuthCallbackParams(search: string, hash: string): boolean {
+function urlHasRecoveryCallbackParams(search: string, hash: string): boolean {
   const combined = `${search} ${hash}`;
   return (
+    combined.includes('type=recovery') ||
     combined.includes('access_token=') ||
-    combined.includes('code=') ||
-    combined.includes('type=signup') ||
-    combined.includes('type=recovery')
+    combined.includes('code=')
   );
 }
 
 /**
- * Handles post-verification and password-recovery email redirect callbacks,
- * sending newly verified accounts directly to /onboarding.
+ * Handles password-recovery email redirect callbacks so users land on /reset-password.
  */
 const AuthCallbackRedirect: React.FC = () => {
-  const { authUser, loadingAuth, loadingProfile, profile, isPasswordRecovery } = useApp();
+  const { authUser, loadingAuth, loadingProfile, isPasswordRecovery } = useApp();
   const location = useLocation();
   const navigate = useNavigate();
 
   const [initialCallback] = useState(() => {
     const combined = `${location.search} ${location.hash}`;
     return {
-      hadCallback: urlHasAuthCallbackParams(location.search, location.hash),
       isRecovery: combined.includes('type=recovery'),
     };
   });
@@ -59,20 +56,8 @@ const AuthCallbackRedirect: React.FC = () => {
         handledRef.current = true;
         navigate('/reset-password', { replace: true });
       }
-      return;
     }
-
-    if (initialCallback.hadCallback && authUser) {
-      handledRef.current = true;
-      if (!profile) {
-        if (location.pathname !== '/onboarding') {
-          navigate('/onboarding', { replace: true });
-        }
-      } else if (location.pathname === '/' || location.pathname === '/login' || location.pathname === '/signup') {
-        navigate('/dashboard', { replace: true });
-      }
-    }
-  }, [authUser, loadingAuth, loadingProfile, profile, isPasswordRecovery, initialCallback, location.pathname, navigate]);
+  }, [authUser, loadingAuth, loadingProfile, isPasswordRecovery, initialCallback, location.pathname, navigate]);
 
   return null;
 };
@@ -106,7 +91,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 const AuthRequiredRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { authUser, loadingAuth } = useApp();
   const location = useLocation();
-  const pendingUrlAuth = urlHasAuthCallbackParams(location.search, location.hash);
+  const pendingUrlAuth = urlHasRecoveryCallbackParams(location.search, location.hash);
 
   if (loadingAuth || (!authUser && pendingUrlAuth)) {
     return <FullPageLoader />;

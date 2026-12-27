@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from typing import List
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -37,6 +38,10 @@ class Settings(BaseSettings):
     # Built React frontend directory (served by FastAPI in production)
     FRONTEND_DIST_DIR: str = str(PROJECT_ROOT / "frontend" / "dist")
 
+    # Public base URL for email links (e.g. unsubscribe links)
+    PUBLIC_BASE_URL: str = "https://prerana-wy22.onrender.com"
+    UNSUBSCRIBE_SECRET: str = ""
+
     # Daily Deadline Reminder Email (SMTP)
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587
@@ -52,6 +57,23 @@ class Settings(BaseSettings):
     # Permitted External Opportunity Collector (Remotive Public API)
     COLLECTOR_SOURCE_URL: str = "https://remotive.com/api/remote-jobs?limit=15"
     COLLECTOR_TIMEOUT_SECONDS: int = 15
+
+    @property
+    def public_base_url(self) -> str:
+        raw = (
+            os.getenv("PUBLIC_BASE_URL")
+            or os.getenv("RENDER_EXTERNAL_URL")
+            or self.PUBLIC_BASE_URL
+        )
+        return raw.strip().rstrip("/")
+
+    @property
+    def unsubscribe_signing_key(self) -> str:
+        return (
+            self.UNSUBSCRIBE_SECRET.strip()
+            or self.SUPABASE_SERVICE_ROLE_KEY.strip()
+            or f"{self.APP_NAME}-prerana-unsubscribe"
+        )
 
     @property
     def cors_origins_list(self) -> List[str]:

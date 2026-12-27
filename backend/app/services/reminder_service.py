@@ -3,25 +3,34 @@ import ssl
 from email.message import EmailMessage
 from typing import List, Optional
 
-from app.auth import get_supabase_auth_user_by_id
+from app.auth import create_unsubscribe_token, get_supabase_auth_user_by_id
 from app.config import settings
 from app.database import db, is_placeholder_email
 from app.schemas import Opportunity, ReminderTriggerResponse, StudentProfile
 from app.services.date_utils import format_days_left_label, get_days_left, get_today_ist
 
 
+def build_unsubscribe_url(student_id: str) -> str:
+    token = create_unsubscribe_token(student_id)
+    return f"{settings.public_base_url}/api/reminders/unsubscribe?token={token}"
+
+
 def resolve_verified_recipient_email(student_id: str) -> Optional[str]:
     """
     Verify right before sending any notification/reminder email that:
     1. The account is NOT a demo account (`is_demo == False` and not demo prefix/ID).
-    2. The account exists in Supabase Auth and its email is confirmed.
-    3. The email comes from Supabase Auth (never typed/demo profile email) and is not a placeholder.
+    2. The user has NOT unsubscribed from deadline reminders.
+    3. The account exists in Supabase Auth and its Auth email is not a placeholder.
+    Email address always comes from Supabase Auth (never a typed or demo profile email).
     """
     if db.is_demo_student(student_id):
         return None
 
+    if db.is_student_unsubscribed(student_id):
+        return None
+
     auth_user = get_supabase_auth_user_by_id(student_id)
-    if not auth_user or not auth_user.email_confirmed:
+    if not auth_user or auth_user.email_unsubscribed:
         return None
 
     auth_email = (auth_user.email or "").strip()
@@ -35,7 +44,9 @@ def _build_reminder_email(
     student: StudentProfile,
     urgent_opps: List[Opportunity],
     recipient_email: str,
+    unsubscribe_url: Optional[str] = None,
 ) -> EmailMessage:
+    unsub_link = unsubscribe_url or build_unsubscribe_url(student.id)
     msg = EmailMessage()
     msg["Subject"] = (
         f"PRERANA Deadline Reminder: {len(urgent_opps)} saved "
@@ -43,6 +54,7 @@ def _build_reminder_email(
     )
     msg["From"] = settings.SMTP_FROM_EMAIL
     msg["To"] = recipient_email
+    msg["List-Unsubscribe"] = f"<{unsub_link}>"
 
     lines = [
         f"Hi {student.name},",
@@ -63,6 +75,7 @@ def _build_reminder_email(
             "Log into PRERANA to review your eligibility breakdown and submit on time.",
             "",
             "— PRERANA Opportunity Intelligence",
+            f"Unsubscribe from reminder emails: {unsub_link}",
         ]
     )
     msg.set_content("\n".join(lines))
@@ -89,7 +102,7 @@ def _send_smtp_email(msg: EmailMessage) -> None:
 def send_verified_notification_email(student_id: str, msg: EmailMessage) -> Optional[str]:
     """
     Central guard for all notification emails: verifies immediately before sending that the account
-    is a real (non-demo) Supabase Auth user with a confirmed, non-placeholder email.
+    is a real (non-demo) Supabase Auth user, not unsubscribed, with a valid Auth email.
     Returns delivery status ('sent', 'dry_run_logged', 'failed_smtp') or None if skipped.
     """
     verified_email = resolve_verified_recipient_email(student_id)
@@ -99,6 +112,10 @@ def send_verified_notification_email(student_id: str, msg: EmailMessage) -> Opti
     if "To" in msg:
         del msg["To"]
     msg["To"] = verified_email
+
+    unsub_link = build_unsubscribe_url(student_id)
+    if "List-Unsubscribe" not in msg:
+        msg["List-Unsubscribe"] = f"<{unsub_link}>"
 
     if settings.is_smtp_configured:
         try:
@@ -114,8 +131,8 @@ def send_verified_notification_email(student_id: str, msg: EmailMessage) -> Opti
 
 def send_daily_deadline_reminders() -> ReminderTriggerResponse:
     """
-    Send daily deadline reminders ONLY to real logged-in users with confirmed non-placeholder
-    Supabase Auth emails. Checks `is_demo_student` + Supabase Auth `email_confirmed` right before sending.
+    Send daily deadline reminders ONLY to real logged-in Supabase Auth accounts
+    that are not demo accounts and have not unsubscribed.
     """
     today_ist = get_today_ist()
     today_str = today_ist.isoformat()
@@ -128,7 +145,7 @@ def send_daily_deadline_reminders() -> ReminderTriggerResponse:
             mode="no_email_configured",
             recipientEmail=None,
             opportunitiesNotified=[],
-            message="No confirmed real user profile is eligible for email reminders.",
+            message="No real user profile is currently eligible for email reminders.",
         )
 
     opportunities = {o.id: o for o in db.list_opportunities(approval_status="approved")}
@@ -139,7 +156,7 @@ def send_daily_deadline_reminders() -> ReminderTriggerResponse:
     delivery_mode = "smtp" if settings.is_smtp_configured else "dry_run_logged"
 
     for student in students:
-        # Final check right before reading/sending: must be real (non-demo) + confirmed Supabase Auth email
+        # Check right before sending: not demo, not unsubscribed, and uses Supabase Auth email
         verified_email = resolve_verified_recipient_email(student.id)
         if not verified_email:
             continue
