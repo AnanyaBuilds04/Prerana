@@ -251,37 +251,37 @@ export const Navbar: React.FC = () => {
                         type="button"
                         onClick={() => handleSwitchPersona('demo-ananya')}
                         className={`w-full text-left px-3 py-1.5 rounded-lg text-xs flex items-center justify-between ${
-                          profile.id === 'demo-ananya'
+                          profile.id === 'demo-ananya' || profile.name === 'Ananya Rao'
                             ? 'bg-warm-brown/10 text-warm-brown font-bold'
                             : 'text-deep-brown hover:bg-beige/40'
                         }`}
                       >
                         <span>Ananya (AI/DS 2nd Yr)</span>
-                        {profile.id === 'demo-ananya' && <span className="text-[10px]">Active</span>}
+                        {(profile.id === 'demo-ananya' || profile.name === 'Ananya Rao') && <span className="text-[10px]">Active</span>}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSwitchPersona('alternate-rohan')}
                         className={`w-full text-left px-3 py-1.5 rounded-lg text-xs flex items-center justify-between ${
-                          profile.id === 'alternate-rohan'
+                          profile.id === 'alternate-rohan' || profile.name === 'Rohan Sharma'
                             ? 'bg-warm-brown/10 text-warm-brown font-bold'
                             : 'text-deep-brown hover:bg-beige/40'
                         }`}
                       >
                         <span>Rohan (Mech 3rd Yr)</span>
-                        {profile.id === 'alternate-rohan' && <span className="text-[10px]">Active</span>}
+                        {(profile.id === 'alternate-rohan' || profile.name === 'Rohan Sharma') && <span className="text-[10px]">Active</span>}
                       </button>
                       <button
                         type="button"
                         onClick={() => handleSwitchPersona('alternate-priya')}
                         className={`w-full text-left px-3 py-1.5 rounded-lg text-xs flex items-center justify-between ${
-                          profile.id === 'alternate-priya'
+                          profile.id === 'alternate-priya' || profile.name === 'Priya Sundaram'
                             ? 'bg-warm-brown/10 text-warm-brown font-bold'
                             : 'text-deep-brown hover:bg-beige/40'
                         }`}
                       >
                         <span>Priya (Finance 4th Yr)</span>
-                        {profile.id === 'alternate-priya' && <span className="text-[10px]">Active</span>}
+                        {(profile.id === 'alternate-priya' || profile.name === 'Priya Sundaram') && <span className="text-[10px]">Active</span>}
                       </button>
                     </div>
 

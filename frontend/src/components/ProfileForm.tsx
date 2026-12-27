@@ -16,6 +16,7 @@ import {
   Compass,
 } from 'lucide-react';
 import { StudentProfile, OpportunityType, ExperienceLevel } from '../types';
+import { getOrCreateBrowserProfileId } from '../api/client';
 
 export interface ProfileFormProps {
   initialProfile?: Partial<StudentProfile>;
@@ -89,7 +90,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
 }) => {
   const [step, setStep] = useState(1);
   const [analyzingProgress, setAnalyzingProgress] = useState(false);
-  const [analyzingStatus, setAnalyzingStatus] = useState('Scanning 24 opportunities');
+  const [analyzingStatus, setAnalyzingStatus] = useState('Scanning live opportunities...');
 
   // Form State
   const [name, setName] = useState(initialProfile?.name || '');
@@ -206,7 +207,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
 
     const finalBranch = branch === 'Other' ? customBranch : branch;
     const finalProfile: StudentProfile = {
-      id: initialProfile?.id || `student-${Date.now()}`,
+      id: initialProfile?.id || getOrCreateBrowserProfileId(),
       name: name.trim(),
       email: email.trim() || undefined,
       degree,
@@ -220,13 +221,16 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
       interests,
       careerGoal: careerGoal.trim(),
       preferredTypes,
-      experienceLevel: experienceLevel === 'Any' ? 'Beginner' : experienceLevel,
+      experienceLevel:
+        experienceLevel === 'Any' || experienceLevel === 'Not specified'
+          ? 'Beginner'
+          : experienceLevel,
     };
 
     if (isWizardMode) {
       // Show ~1.5s AI analyzing animation with rotating lines
       setAnalyzingProgress(true);
-      setAnalyzingStatus('Scanning 24 opportunities...');
+      setAnalyzingStatus('Scanning live opportunities...');
       setTimeout(() => {
         setAnalyzingStatus('Checking multi-variable eligibility criteria...');
       }, 500);

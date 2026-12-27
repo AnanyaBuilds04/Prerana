@@ -73,8 +73,8 @@ function matchesExperience(
   studentLevel: string,
   requiredLevel: string
 ): { fits: boolean; isPartial: boolean; label: string } {
-  if (!requiredLevel || requiredLevel === 'Any') {
-    return { fits: true, isPartial: false, label: 'All experience levels welcome' };
+  if (!requiredLevel || requiredLevel === 'Any' || requiredLevel === 'Not specified') {
+    return { fits: true, isPartial: false, label: 'Experience: Not specified (open to all levels)' };
   }
 
   const levels = ['Beginner', 'Intermediate', 'Advanced'];
@@ -116,51 +116,68 @@ export function evaluateMatch(
   const flags = opp.eligibility.mandatoryFlags || {};
 
   // 1. Academic Year Criterion
-  const yearAllowed =
-    !opp.eligibility.years ||
-    opp.eligibility.years.length === 0 ||
-    opp.eligibility.years.includes(student.year);
-  const yearMandatory = flags.years ?? true;
+  const hasYearRule = Boolean(opp.eligibility.years && opp.eligibility.years.length > 0);
+  const yearAllowed = !hasYearRule || opp.eligibility.years.includes(student.year);
+  const yearMandatory = hasYearRule ? (flags.years ?? true) : false;
 
   criteria.push({
     id: 'crit-year',
-    label: yearAllowed
+    label: !hasYearRule
+      ? 'Academic year: Not specified'
+      : yearAllowed
       ? `Year ${student.year} student`
       : `Year ${student.year} (Requires Year ${opp.eligibility.years.join(' or ')})`,
     status: yearAllowed ? 'met' : 'unmet',
-    detail: yearAllowed
-      ? `Year ${student.year} is eligible for this role`
-      : `Opportunity open only to year(s): ${opp.eligibility.years.join(', ')}`,
+    detail:
+      opp.eligibility.yearsText ||
+      (!hasYearRule
+        ? 'No specific academic year restriction specified on the official page; not counted against eligibility.'
+        : yearAllowed
+        ? `Year ${student.year} is eligible for this opportunity`
+        : `Opportunity open only to year(s): ${opp.eligibility.years.join(', ')}`),
     mandatory: yearMandatory,
     studentValue: `Year ${student.year}`,
-    requiredValue: `Year ${opp.eligibility.years.join(', ')}`,
+    requiredValue:
+      opp.eligibility.yearsText ||
+      (hasYearRule ? `Year ${opp.eligibility.years.join(', ')}` : 'Not specified'),
   });
 
   // 2. Branch / Discipline Criterion
+  const hasBranchRule = Boolean(opp.eligibility.branches && opp.eligibility.branches.length > 0);
   const branchAllowed = matchesBranch(student.branch, opp.eligibility.branches);
-  const branchMandatory = flags.branches ?? true;
+  const branchMandatory = hasBranchRule ? (flags.branches ?? true) : false;
 
   criteria.push({
     id: 'crit-branch',
-    label: branchAllowed
+    label: !hasBranchRule
+      ? 'Discipline / branch: Not specified'
+      : branchAllowed
       ? `${student.branch} student`
-      : `${student.branch} (Requires ${opp.eligibility.branches[0] || 'specific branch'})`,
+      : `${student.branch} (Requires ${opp.eligibility.branches[0]})`,
     status: branchAllowed ? 'met' : 'unmet',
-    detail: branchAllowed
-      ? `Your branch matches the eligible disciplines`
-      : `Requires: ${opp.eligibility.branches.join(', ')}`,
+    detail:
+      opp.eligibility.branchesText ||
+      (!hasBranchRule
+        ? 'No branch restriction specified on the official page; not counted against eligibility.'
+        : branchAllowed
+        ? 'Your branch matches the eligible disciplines'
+        : `Requires: ${opp.eligibility.branches.join(', ')}`),
     mandatory: branchMandatory,
     studentValue: student.branch,
-    requiredValue: opp.eligibility.branches.join(', ') || 'Any discipline',
+    requiredValue:
+      opp.eligibility.branchesText ||
+      (hasBranchRule ? opp.eligibility.branches.join(', ') : 'Not specified'),
   });
 
-  // 3. CGPA / Academic Cutoff Criterion
-  const minCgpa = opp.eligibility.minCgpa ?? 0;
+  // 3. CGPA / Academic Cutoff Criterion (never penalize when Not specified)
+  const rawMinCgpa = opp.eligibility.minCgpa;
+  const hasCgpaRule = rawMinCgpa !== null && rawMinCgpa !== undefined && rawMinCgpa > 0;
+  const minCgpa = hasCgpaRule ? rawMinCgpa : 0;
   const studentCgpa = student.cgpa ?? 0;
-  const cgpaMandatory = flags.minCgpa ?? false; // default flexible unless flagged
+  const cgpaMandatory = hasCgpaRule ? (flags.minCgpa ?? false) : false;
   let cgpaStatus: 'met' | 'partial' | 'unmet' = 'met';
 
-  if (studentCgpa >= minCgpa) {
+  if (!hasCgpaRule || studentCgpa >= minCgpa) {
     cgpaStatus = 'met';
   } else if (studentCgpa >= minCgpa - 0.6) {
     cgpaStatus = 'partial';
@@ -168,22 +185,26 @@ export function evaluateMatch(
     cgpaStatus = 'unmet';
   }
 
+  const cgpaReqLabel = opp.eligibility.minCgpaText || (hasCgpaRule ? `${minCgpa.toFixed(2)}+` : 'Not specified');
+
   criteria.push({
     id: 'crit-cgpa',
-    label:
-      cgpaStatus === 'met'
-        ? `CGPA ${studentCgpa.toFixed(1)} meets requirement (${minCgpa.toFixed(1)}+)`
-        : `Minimum CGPA: ${minCgpa.toFixed(1)}, Your CGPA: ${studentCgpa.toFixed(1)}`,
+    label: !hasCgpaRule
+      ? 'Minimum CGPA: Not specified'
+      : cgpaStatus === 'met'
+      ? `CGPA ${studentCgpa.toFixed(1)} meets requirement (${cgpaReqLabel})`
+      : `Minimum CGPA: ${cgpaReqLabel}, Your CGPA: ${studentCgpa.toFixed(1)}`,
     status: cgpaStatus,
-    detail:
-      cgpaStatus === 'met'
-        ? `Your CGPA of ${studentCgpa.toFixed(1)} meets or exceeds ${minCgpa.toFixed(1)}`
-        : cgpaMandatory
-        ? `Hard cutoff of ${minCgpa.toFixed(1)} required (Your CGPA: ${studentCgpa.toFixed(1)})`
-        : `Minimum CGPA: ${minCgpa.toFixed(1)} preferred (Your CGPA: ${studentCgpa.toFixed(1)} - flexible)`,
+    detail: !hasCgpaRule
+      ? 'No minimum CGPA cutoff stated on the official page; not counted against eligibility.'
+      : cgpaStatus === 'met'
+      ? `Your CGPA of ${studentCgpa.toFixed(1)} meets or exceeds ${cgpaReqLabel}`
+      : cgpaMandatory
+      ? `Hard cutoff of ${cgpaReqLabel} required (Your CGPA: ${studentCgpa.toFixed(1)})`
+      : `Minimum requirement: ${cgpaReqLabel} (Your CGPA: ${studentCgpa.toFixed(1)})`,
     mandatory: cgpaMandatory,
     studentValue: studentCgpa.toFixed(1),
-    requiredValue: minCgpa > 0 ? `${minCgpa.toFixed(1)}+` : 'No cutoff',
+    requiredValue: cgpaReqLabel,
   });
 
   // 4. Skills Match Criterion
@@ -207,7 +228,7 @@ export function evaluateMatch(
 
   const skillsMandatory = flags.skills ?? false;
   let skillsStatus: 'met' | 'partial' | 'unmet' = 'met';
-  if (skillCoverage >= 0.7) {
+  if (opp.skillsRequired.length === 0 || skillCoverage >= 0.7) {
     skillsStatus = 'met';
   } else if (skillCoverage >= 0.3) {
     skillsStatus = 'partial';
@@ -215,18 +236,24 @@ export function evaluateMatch(
     skillsStatus = 'unmet';
   }
 
-  const skillLabel = matchedSkills.length > 0
-    ? `${matchedSkills.slice(0, 2).join(' & ')} skill${matchedSkills.length > 1 ? 's' : ''} matched`
-    : 'No required skills matched yet';
+  const skillLabel =
+    opp.skillsRequired.length === 0
+      ? 'Required skills: Not specified'
+      : matchedSkills.length > 0
+      ? `${matchedSkills.slice(0, 2).join(' & ')} skill${matchedSkills.length > 1 ? 's' : ''} matched`
+      : 'No required skills matched yet';
 
   criteria.push({
     id: 'crit-skills',
     label: skillLabel,
     status: skillsStatus,
-    detail: `Matched ${matchedSkills.length} of ${opp.skillsRequired.length} required skills (${matchedSkills.join(', ') || 'none'})`,
+    detail:
+      opp.skillsRequired.length === 0
+        ? 'No specific technical skills listed on the official page; not counted against eligibility.'
+        : `Matched ${matchedSkills.length} of ${opp.skillsRequired.length} listed skills (${matchedSkills.join(', ') || 'none'})`,
     mandatory: skillsMandatory,
     studentValue: matchedSkills.join(', ') || 'None',
-    requiredValue: opp.skillsRequired.join(', '),
+    requiredValue: opp.skillsRequired.join(', ') || 'Not specified',
   });
 
   // 5. Location / Mode Criterion
@@ -246,17 +273,24 @@ export function evaluateMatch(
   });
 
   // 6. Experience Level Criterion
+  const hasExpRule = Boolean(
+    opp.eligibility.experience &&
+      opp.eligibility.experience !== 'Any' &&
+      opp.eligibility.experience !== 'Not specified'
+  );
   const expFit = matchesExperience(student.experienceLevel, opp.eligibility.experience);
-  const expMandatory = flags.experience ?? false;
+  const expMandatory = hasExpRule ? (flags.experience ?? false) : false;
 
   criteria.push({
     id: 'crit-experience',
     label: expFit.label,
     status: expFit.fits ? 'met' : expFit.isPartial ? 'partial' : 'unmet',
-    detail: `Opportunity calls for ${opp.eligibility.experience} level; you indicated ${student.experienceLevel}`,
+    detail: !hasExpRule
+      ? 'No minimum experience level specified on the official page; not counted against eligibility.'
+      : `Opportunity calls for ${opp.eligibility.experience} level; you indicated ${student.experienceLevel}`,
     mandatory: expMandatory,
     studentValue: student.experienceLevel,
-    requiredValue: opp.eligibility.experience,
+    requiredValue: hasExpRule ? opp.eligibility.experience : 'Not specified',
   });
 
   // Calculate Criteria Totals
@@ -270,6 +304,7 @@ export function evaluateMatch(
   // Check if ONLY non-mandatory CGPA is the failing criterion
   const failingCriteria = criteria.filter((c) => c.status !== 'met');
   const hasOnlyNonMandatoryCgpaFail =
+    hasCgpaRule &&
     failingCriteria.length === 1 &&
     failingCriteria[0].id === 'crit-cgpa' &&
     !failingCriteria[0].mandatory;
@@ -407,7 +442,7 @@ export function evaluateMatch(
   }
 
   // What-if 2: CGPA bump
-  if (cgpaStatus !== 'met' && minCgpa > studentCgpa) {
+  if (hasCgpaRule && cgpaStatus !== 'met' && minCgpa > studentCgpa) {
     const simulatedStudent: StudentProfile = {
       ...student,
       cgpa: minCgpa,

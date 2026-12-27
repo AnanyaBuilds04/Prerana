@@ -11,7 +11,10 @@ import {
   loadDemoStudentProfile,
   resetDemoProfile,
 } from '../api/students';
-import { fetchOpportunities } from '../api/opportunities';
+import {
+  fetchOpportunities,
+} from '../api/opportunities';
+import { getOrCreateBrowserProfileId, resetBrowserProfileId } from '../api/client';
 import { fetchMatchesForStudent } from '../api/matches';
 import {
   fetchSavedOpportunityIds,
@@ -100,6 +103,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async function init() {
       try {
         setLoadingProfile(true);
+        getOrCreateBrowserProfileId();
         const [student, opps, saved, applied] = await Promise.all([
           fetchCurrentStudent(),
           fetchOpportunities(),
@@ -234,6 +238,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const handleResetDemo = useCallback(async () => {
     await resetDemoProfile();
+    resetBrowserProfileId();
     setProfile(null);
     setSavedIds([]);
     setAppliedIds([]);

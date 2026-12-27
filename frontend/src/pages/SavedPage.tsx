@@ -187,10 +187,10 @@ export const SavedPage: React.FC = () => {
                           <div>
                             <div className="flex items-center gap-2">
                               <span className="text-sm font-bold text-deep-brown">{opp.title}</span>
-                              <DeadlineBadge daysOffset={opp.deadlineDaysOffset} compact />
+                              <DeadlineBadge deadline={opp.deadline} compact />
                             </div>
                             <div className="text-xs text-muted-brown mt-0.5">
-                              {opp.organization} · {opp.mode} · Deadline: {formatReadableDate(opp.deadline || '')}
+                              {opp.organization} · {opp.mode} · Deadline: {formatReadableDate(opp.deadline)}
                             </div>
                           </div>
 
@@ -235,10 +235,10 @@ export const SavedPage: React.FC = () => {
                           <div>
                             <div className="flex items-center gap-2">
                               <span className="text-sm font-bold text-deep-brown">{opp.title}</span>
-                              <DeadlineBadge daysOffset={opp.deadlineDaysOffset} compact />
+                              <DeadlineBadge deadline={opp.deadline} compact />
                             </div>
                             <div className="text-xs text-muted-brown mt-0.5">
-                              {opp.organization} · Deadline: {formatReadableDate(opp.deadline || '')}
+                              {opp.organization} · Deadline: {formatReadableDate(opp.deadline)}
                             </div>
                           </div>
 
@@ -283,10 +283,10 @@ export const SavedPage: React.FC = () => {
                           <div>
                             <div className="flex items-center gap-2">
                               <span className="text-sm font-bold text-deep-brown">{opp.title}</span>
-                              <DeadlineBadge daysOffset={opp.deadlineDaysOffset} compact />
+                              <DeadlineBadge deadline={opp.deadline} compact />
                             </div>
                             <div className="text-xs text-muted-brown mt-0.5">
-                              {opp.organization} · Deadline: {formatReadableDate(opp.deadline || '')}
+                              {opp.organization} · Deadline: {formatReadableDate(opp.deadline)}
                             </div>
                           </div>
 

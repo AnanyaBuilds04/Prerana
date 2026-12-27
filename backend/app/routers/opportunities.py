@@ -1,7 +1,7 @@
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query
 
-from app.database import db
+from app.database import db, get_days_until_deadline, is_opportunity_expired
 from app.schemas import Opportunity
 from app.services.matching_service import evaluate_matches_batch
 from app.services.nlp_service import terms_match
@@ -19,6 +19,7 @@ def list_opportunities(
     min_match: Optional[int] = Query(default=None),
     deadline_within: Optional[str] = Query(default=None),
     sort: Optional[str] = Query(default="match"),
+    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
 ) -> List[Opportunity]:
     """List approved opportunities with search, filter, NLP skill matching, and ML match sorting."""
     items = db.list_opportunities(approval_status="approved")
@@ -80,13 +81,14 @@ def list_opportunities(
                 max_days = int(deadline_within)
             except ValueError:
                 max_days = 9999
-        items = [
-            opp
-            for opp in items
-            if 0 <= opp.deadlineDaysOffset <= max_days
-        ]
+        filtered_items = []
+        for opp in items:
+            days = get_days_until_deadline(opp.deadline)
+            if days is not None and 0 <= days <= max_days:
+                filtered_items.append(opp)
+        items = filtered_items
 
-    student = db.get_current_student()
+    student = db.get_student_by_id(x_profile_id.strip()) if x_profile_id and x_profile_id.strip() else None
     score_map = {}
     if student and items:
         matches = evaluate_matches_batch(student, items)
@@ -96,9 +98,12 @@ def list_opportunities(
             items = [opp for opp in items if score_map.get(opp.id, 0) >= min_match]
 
     if sort == "deadline":
-        items.sort(key=lambda o: o.deadlineDaysOffset)
+        def _deadline_sort_key(opp: Opportunity):
+            days = get_days_until_deadline(opp.deadline)
+            return (0, days) if days is not None else (1, 999999)
+        items.sort(key=_deadline_sort_key)
     elif sort == "newest":
-        items.sort(key=lambda o: o.postedAtDaysOffset, reverse=True)
+        items.sort(key=lambda o: (o.postedAt or o.dateChecked or ""), reverse=True)
     elif student and (not sort or sort == "match"):
         items.sort(key=lambda o: score_map.get(o.id, 0), reverse=True)
 
@@ -108,6 +113,6 @@ def list_opportunities(
 @router.get("/{opp_id}", response_model=Opportunity)
 def get_opportunity_by_id(opp_id: str) -> Opportunity:
     opp = db.get_opportunity_by_id(opp_id)
-    if not opp:
+    if not opp or is_opportunity_expired(opp.deadline):
         raise HTTPException(status_code=404, detail=f"Opportunity '{opp_id}' not found")
     return opp

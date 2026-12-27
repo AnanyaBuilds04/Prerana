@@ -3,8 +3,8 @@ import { Clock, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { getDeadlineData } from '../lib/dates';
 
 export interface DeadlineBadgeProps {
-  /** Offset in days from today */
-  daysOffset: number;
+  /** Real deadline ISO date (YYYY-MM-DD) or "Not specified" */
+  deadline?: string | null;
   /** Compact display mode for dense lists */
   compact?: boolean;
   /** Optional custom class name */
@@ -12,11 +12,11 @@ export interface DeadlineBadgeProps {
 }
 
 export const DeadlineBadge: React.FC<DeadlineBadgeProps> = ({
-  daysOffset,
+  deadline,
   compact = false,
   className = '',
 }) => {
-  const data = getDeadlineData(daysOffset);
+  const data = getDeadlineData(deadline);
 
   const getIcon = () => {
     switch (data.urgency) {
@@ -27,6 +27,7 @@ export const DeadlineBadge: React.FC<DeadlineBadgeProps> = ({
       case 'safe':
         return <CheckCircle2 className="w-3.5 h-3.5 text-sage flex-shrink-0" aria-hidden="true" />;
       case 'closed':
+      case 'unspecified':
       default:
         return <Clock className="w-3.5 h-3.5 text-muted-brown flex-shrink-0" aria-hidden="true" />;
     }

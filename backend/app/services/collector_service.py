@@ -1,5 +1,5 @@
 import re
-from datetime import date, timedelta
+from datetime import date
 from typing import Any, Dict, List
 
 import httpx
@@ -117,8 +117,6 @@ async def collect_from_remotive_api() -> IngestionCollectResponse:
 
         location = str(job.get("candidate_required_location") or "Remote (Global)").strip()
         salary = str(job.get("salary") or "").strip() or None
-        deadline_offset = 14 + (idx % 16)
-        deadline_date = (date.today() + timedelta(days=deadline_offset)).isoformat()
         posted_date = date.today().isoformat()
 
         opp = Opportunity(
@@ -128,22 +126,23 @@ async def collect_from_remotive_api() -> IngestionCollectResponse:
             type=opp_type,  # type: ignore
             mode="Remote",
             location=location,
-            deadlineDaysOffset=deadline_offset,
-            deadline=deadline_date,
-            postedAtDaysOffset=0,
+            deadline="Not specified",
             postedAt=posted_date,
+            dateChecked=posted_date,
             description=raw_desc or f"Remote opportunity via Remotive at {company}.",
             benefits=[
                 f"Source: Remotive Public API ({apply_url})",
                 salary if salary else "Remote flexibility",
             ],
             applyUrl=apply_url,
+            officialUrl=apply_url,
             skillsRequired=skills,
             interestsTags=interests,
             eligibility=EligibilityRules(
-                years=[2, 3, 4],
-                branches=["Computer Science", "AI & Data Science", "Information Technology", "Any Engineering"],
-                minCgpa=7.0,
+                years=[],
+                branches=[],
+                minCgpa=None,
+                minCgpaText="Not specified",
                 mandatoryFlags=MandatoryFlags(
                     years=False,
                     branches=False,
@@ -153,9 +152,9 @@ async def collect_from_remotive_api() -> IngestionCollectResponse:
                     experience=False,
                 ),
                 countries=["Global", "India"],
-                experience="Beginner" if opp_type == "Internship" else "Intermediate",
+                experience="Not specified",
             ),
-            stipendOrPrize=salary,
+            stipendOrPrize=salary or "Not specified",
             sourceName=source_name,
             sourceUrl=apply_url,
             approvalStatus="pending",

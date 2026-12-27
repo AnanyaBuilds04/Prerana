@@ -5,7 +5,7 @@ from email.message import EmailMessage
 from typing import List
 
 from app.config import settings
-from app.database import db
+from app.database import db, get_days_until_deadline
 from app.schemas import Opportunity, ReminderTriggerResponse, StudentProfile
 
 
@@ -27,15 +27,16 @@ def _build_reminder_email(
         "",
     ]
     for opp in urgent_opps:
+        days = get_days_until_deadline(opp.deadline)
         due_text = (
             "Today"
-            if opp.deadlineDaysOffset == 0
+            if days == 0
             else "Tomorrow"
-            if opp.deadlineDaysOffset == 1
-            else f"in {opp.deadlineDaysOffset} days ({opp.deadline})"
+            if days == 1
+            else f"in {days} days ({opp.deadline})"
         )
         lines.append(f"- {opp.title} ({opp.organization}) — Closes {due_text}")
-        lines.append(f"  Apply link: {opp.applyUrl}")
+        lines.append(f"  Apply link: {opp.officialUrl or opp.applyUrl}")
         lines.append("")
 
     lines.extend(
@@ -71,11 +72,6 @@ def send_daily_deadline_reminders() -> ReminderTriggerResponse:
     today_str = date.today().isoformat()
     students = db.list_students_with_email()
 
-    # Prioritize active student if present
-    current = db.get_current_student()
-    if current and current.email:
-        students = [current] + [s for s in students if s.id != current.id]
-
     if not students:
         return ReminderTriggerResponse(
             sentCount=0,
@@ -105,7 +101,8 @@ def send_daily_deadline_reminders() -> ReminderTriggerResponse:
             opp = opportunities.get(opp_id)
             if not opp:
                 continue
-            if 0 <= opp.deadlineDaysOffset <= settings.REMINDER_WINDOW_DAYS:
+            days = get_days_until_deadline(opp.deadline)
+            if days is not None and 0 <= days <= settings.REMINDER_WINDOW_DAYS:
                 if db.was_reminder_sent_today(student.id, opp_id, today_str):
                     total_skipped += 1
                 else:

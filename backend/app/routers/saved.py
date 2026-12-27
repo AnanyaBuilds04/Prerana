@@ -1,61 +1,82 @@
-from typing import List
-from fastapi import APIRouter, HTTPException
+from typing import List, Optional
+from fastapi import APIRouter, Header, HTTPException
 
-from app.database import db
-from app.schemas import NotificationItem
+from app.database import db, get_days_until_deadline
+from app.schemas import NotificationItem, StudentProfile
 from app.services.matching_service import evaluate_matches_batch
 
 router = APIRouter(prefix="/api", tags=["Saved, Applications & Notifications"])
 
 
-def _require_current_student_id() -> str:
-    student = db.get_current_student()
+def _get_student_from_header(x_profile_id: Optional[str]) -> Optional[StudentProfile]:
+    if not x_profile_id or not x_profile_id.strip():
+        return None
+    return db.get_student_by_id(x_profile_id.strip())
+
+
+def _require_student_id(x_profile_id: Optional[str]) -> str:
+    student = _get_student_from_header(x_profile_id)
     if not student:
         raise HTTPException(status_code=404, detail="No active student profile")
     return student.id
 
 
 @router.get("/saved", response_model=List[str])
-def get_saved_opportunity_ids() -> List[str]:
-    student = db.get_current_student()
+def get_saved_opportunity_ids(
+    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+) -> List[str]:
+    student = _get_student_from_header(x_profile_id)
     if not student:
         return []
     return db.get_saved_ids(student.id)
 
 
 @router.post("/saved/{opportunity_id}", response_model=List[str])
-def save_opportunity(opportunity_id: str) -> List[str]:
-    student_id = _require_current_student_id()
+def save_opportunity(
+    opportunity_id: str,
+    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+) -> List[str]:
+    student_id = _require_student_id(x_profile_id)
     if not db.get_opportunity_by_id(opportunity_id):
         raise HTTPException(status_code=404, detail="Opportunity not found")
     return db.save_opportunity(student_id, opportunity_id)
 
 
 @router.delete("/saved/{opportunity_id}", response_model=List[str])
-def unsave_opportunity(opportunity_id: str) -> List[str]:
-    student_id = _require_current_student_id()
+def unsave_opportunity(
+    opportunity_id: str,
+    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+) -> List[str]:
+    student_id = _require_student_id(x_profile_id)
     return db.unsave_opportunity(student_id, opportunity_id)
 
 
 @router.get("/applications", response_model=List[str])
-def get_applied_opportunity_ids() -> List[str]:
-    student = db.get_current_student()
+def get_applied_opportunity_ids(
+    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+) -> List[str]:
+    student = _get_student_from_header(x_profile_id)
     if not student:
         return []
     return db.get_applied_ids(student.id)
 
 
 @router.post("/applications/{opportunity_id}", response_model=List[str])
-def apply_opportunity(opportunity_id: str) -> List[str]:
-    student_id = _require_current_student_id()
+def apply_opportunity(
+    opportunity_id: str,
+    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+) -> List[str]:
+    student_id = _require_student_id(x_profile_id)
     if not db.get_opportunity_by_id(opportunity_id):
         raise HTTPException(status_code=404, detail="Opportunity not found")
     return db.apply_opportunity(student_id, opportunity_id)
 
 
 @router.get("/notifications", response_model=List[NotificationItem])
-def get_notifications() -> List[NotificationItem]:
-    student = db.get_current_student()
+def get_notifications(
+    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+) -> List[NotificationItem]:
+    student = _get_student_from_header(x_profile_id)
     opportunities = db.list_opportunities(approval_status="approved")
     opp_map = {o.id: o for o in opportunities}
     notifs: List[NotificationItem] = []
@@ -64,13 +85,14 @@ def get_notifications() -> List[NotificationItem]:
         saved_ids = db.get_saved_ids(student.id)
         for opp_id in saved_ids:
             opp = opp_map.get(opp_id)
-            if opp and 0 <= opp.deadlineDaysOffset <= 7:
+            days = get_days_until_deadline(opp.deadline) if opp else None
+            if opp and days is not None and 0 <= days <= 7:
                 day_label = (
                     "today"
-                    if opp.deadlineDaysOffset == 0
+                    if days == 0
                     else "tomorrow"
-                    if opp.deadlineDaysOffset == 1
-                    else f"in {opp.deadlineDaysOffset} days"
+                    if days == 1
+                    else f"in {days} days"
                 )
                 notifs.append(
                     NotificationItem(

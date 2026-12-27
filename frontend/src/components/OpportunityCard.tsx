@@ -5,7 +5,7 @@ import { Opportunity, MatchResult } from '../types';
 import { MatchScore } from './MatchScore';
 import { DeadlineBadge } from './DeadlineBadge';
 import { TypeChip, SkillChip } from './Chips';
-import { formatReadableDate } from '../lib/dates';
+import { formatReadableDate, getDaysUntilDeadline } from '../lib/dates';
 
 export interface OpportunityCardProps {
   opportunity: Opportunity;
@@ -37,10 +37,11 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
     }
   };
 
+  const daysRemaining = getDaysUntilDeadline(opportunity.deadline);
   const isUrgentDeadline =
-    opportunity.deadlineDaysOffset >= 0 && opportunity.deadlineDaysOffset <= 3;
+    daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 3;
   const isClosingSoon =
-    opportunity.deadlineDaysOffset >= 0 && opportunity.deadlineDaysOffset <= 7;
+    daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 7;
 
   return (
     <div
@@ -137,12 +138,12 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
             <div className="text-xs text-muted-brown italic">Profile needed for match</div>
           )}
           <div className="flex flex-col gap-0.5">
-            <DeadlineBadge daysOffset={opportunity.deadlineDaysOffset} compact />
-            {opportunity.deadline && (
-              <span className="text-[10px] text-muted-brown pl-1">
-                Due {formatReadableDate(opportunity.deadline)}
-              </span>
-            )}
+            <DeadlineBadge deadline={opportunity.deadline} compact />
+            <span className="text-[10px] text-muted-brown pl-1">
+              {opportunity.deadline && opportunity.deadline.toLowerCase() !== 'not specified'
+                ? `Due ${formatReadableDate(opportunity.deadline)}`
+                : 'Due: Not specified'}
+            </span>
           </div>
         </div>
 

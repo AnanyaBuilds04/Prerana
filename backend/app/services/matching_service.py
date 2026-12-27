@@ -104,12 +104,13 @@ def _build_improvement_insights(
 
     # Rule-based CGPA eligibility improvement insight
     if (
-        elig_info["cgpaStatus"] != "met"
+        elig_info.get("hasCgpaRule")
+        and elig_info["cgpaStatus"] != "met"
         and elig_info["minCgpa"] > elig_info["studentCgpa10"]
     ):
         insights.append(
             ImprovementInsight(
-                text=f"Reaching CGPA {elig_info['minCgpa']:.1f} satisfies the academic cutoff",
+                text=f"Reaching CGPA {elig_info['minCgpa']:.2f} satisfies the academic cutoff",
             )
         )
 

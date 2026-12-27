@@ -13,8 +13,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { MatchingPipelineVisualization } from '../components/MatchingPipelineVisualization';
 import { OpportunityCard } from '../components/OpportunityCard';
-import { MatchScore } from '../components/MatchScore';
-import { DeadlineBadge } from '../components/DeadlineBadge';
+import { getDeadlineData } from '../lib/dates';
 
 export const LandingPage: React.FC = () => {
   const { loadDemoUser, opportunities, getMatch } = useApp();
@@ -25,7 +24,9 @@ export const LandingPage: React.FC = () => {
     navigate('/dashboard');
   };
 
-  const flagshipOpp = opportunities.find((o) => o.id === 'opp-flagship-aiml') || opportunities[0];
+  const flagshipOpp =
+    opportunities.find((o) => o.id === 'opp-jncasr-srfp-2027') || opportunities[0];
+  const flagshipBadge = flagshipOpp ? getDeadlineData(flagshipOpp.deadline) : null;
 
   return (
     <div className="min-h-screen bg-cream selection:bg-warm-brown selection:text-white pb-20">
@@ -101,10 +102,12 @@ export const LandingPage: React.FC = () => {
             <div className="lg:col-span-5 relative flex justify-center">
               <div className="relative w-full max-w-md transform lg:rotate-2 hover:rotate-0 transition-transform duration-500 ease-out">
                 {/* Floating decorative badge */}
-                <div className="absolute -top-4 -right-2 z-20 bg-surface border border-sand rounded-xl p-2.5 shadow-warm-md flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-terracotta animate-pulse" />
-                  <span className="text-xs font-bold text-deep-brown">Closing in 2 days</span>
-                </div>
+                {flagshipBadge && (
+                  <div className="absolute -top-4 -right-2 z-20 bg-surface border border-sand rounded-xl p-2.5 shadow-warm-md flex items-center gap-2">
+                    <span className={`w-2 h-2 rounded-full ${flagshipBadge.dotColor}`} />
+                    <span className="text-xs font-bold text-deep-brown">{flagshipBadge.text}</span>
+                  </div>
+                )}
 
                 {/* Floating Preview Card using real OpportunityCard component */}
                 {flagshipOpp && (
@@ -117,27 +120,14 @@ export const LandingPage: React.FC = () => {
                         </span>
                       </div>
                       <span className="text-[11px] font-semibold text-sage bg-sage/15 px-2 py-0.5 rounded-full">
-                        5/6 Criteria Met
+                        Verified Official Source
                       </span>
                     </div>
 
                     <OpportunityCard
                       opportunity={flagshipOpp}
-                      match={{
-                        opportunityId: flagshipOpp.id,
-                        score: 92,
-                        band: 'Excellent Match',
-                        criteriaMet: 5,
-                        criteriaTotal: 6,
-                        criteria: [],
-                        matchedSkills: ['Python', 'Machine Learning'],
-                        missingSkills: [],
-                        aiSummary: 'Strong fit: your skills cover required skills, and you meet year and location criteria.',
-                        isLikelyIneligible: false,
-                        hasOnlyNonMandatoryCgpaFail: true,
-                        improvementInsights: [],
-                      }}
-                      isSaved={true}
+                      match={getMatch(flagshipOpp)}
+                      isSaved={false}
                     />
                   </div>
                 )}

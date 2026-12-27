@@ -12,7 +12,7 @@ INSERT INTO public.students (
     'Bengaluru, India', TRUE, '["Python", "Machine Learning", "SQL", "React"]'::jsonb,
     '["AI", "Data Science", "Open Source"]'::jsonb, 'ML Engineer',
     '["Internship", "Hackathon", "Research", "Scholarship"]'::jsonb, 'Beginner',
-    TRUE, TRUE
+    FALSE, TRUE
 )
 ON CONFLICT (id) DO UPDATE SET
     name = EXCLUDED.name,
@@ -91,16 +91,17 @@ INSERT INTO public.opportunities (
     id, title, organization, type, mode, location,
     deadline_days_offset, deadline, posted_at_days_offset, posted_at,
     description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
 ) VALUES (
-    'opp-flagship-aiml', 'AI/ML Summer Internship', 'Nexus Intelligence Labs',
-    'Internship', 'Remote', 'Bengaluru / Remote',
-    2, '2026-12-28'::date,
-    -12, '2026-12-14'::date,
-    'Collaborate with senior researchers on multimodal vision-language architectures. Build high-throughput data curation pipelines and evaluate fine-tuned lightweight models for real-time edge deployment.', '["₹45,000 / month stipend", "1-on-1 mentorship from principal AI scientists", "Pre-placement interview offer for top 10%"]'::jsonb,
-    '#apply-flagship', '["Python", "Machine Learning"]'::jsonb,
-    '["AI", "Data Science", "Computer Vision"]'::jsonb, '{"years": [2, 3], "branches": ["AI & Data Science", "Computer Science", "Information Technology"], "minCgpa": 8.0, "mandatoryFlags": {"years": true, "branches": true, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Beginner"}'::jsonb,
-    '₹45,000 / month', 'curated_seed', 'approved'
+    'opp-aicte-pragati-2026', 'AICTE - Pragati Scholarship Scheme For Girl Students (Technical Degree)', 'All India Council for Technical Education (AICTE) / NSP',
+    'Scholarship', 'On-site', 'India',
+    0, '2026-12-31'::date,
+    0, '2026-06-01'::date,
+    'Merit-based AICTE scholarship on the National Scholarship Portal (NSP) for girl students admitted to first year (or second year via lateral entry) of UG technical degree courses in AICTE-approved institutions. Family income must be less than ₹8 Lakh per annum; up to two girls per family.', '["₹50,000 per annum lump sum towards college fee, computer, books, equipment, and software", "Maximum 4 years for first-year admitted degree students (3 years for lateral entry)"]'::jsonb,
+    'https://scholarships.gov.in/All-Scholarships', '["Engineering", "Technical Education"]'::jsonb,
+    '["Engineering", "STEM", "Higher Education"]'::jsonb, '{"years": [1, 2], "yearsText": "1st Year Degree (or 2nd Year Lateral Entry)", "branches": ["Any Engineering", "Computer Science", "AI & Data Science", "Information Technology", "Mechanical Engineering", "Electronics & Communication", "Civil Engineering"], "branchesText": "UG Technical Degree in AICTE-approved institutions", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "Female students (up to 2 girls per family), family income < ₹8 Lakh/year, admitted to 1st year Degree or 2nd year Lateral Entry in an AICTE-approved institution; not receiving other Central/State/AICTE scholarships.", "mandatoryFlags": {"years": true, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    '₹50,000 / annum', 'official_verified',
+    'https://scholarships.gov.in/All-Scholarships', 'approved'
 )
 ON CONFLICT (id) DO UPDATE SET
     title = EXCLUDED.title,
@@ -118,22 +119,25 @@ ON CONFLICT (id) DO UPDATE SET
     skills_required = EXCLUDED.skills_required,
     interests_tags = EXCLUDED.interests_tags,
     eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
 
 INSERT INTO public.opportunities (
     id, title, organization, type, mode, location,
     deadline_days_offset, deadline, posted_at_days_offset, posted_at,
     description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
 ) VALUES (
-    'opp-hack-buildai', 'BuildAI National Hackathon 2026', 'Open Innovation Consortium',
-    'Hackathon', 'Remote', 'Virtual / Pan-India',
-    1, '2026-12-27'::date,
-    -18, '2026-12-08'::date,
-    'A 48-hour virtual sprint designing generative AI and intelligent agent tools for public service and digital public infrastructure. Win seed grants and cloud credits.', '["₹5,00,000 prize pool", "$2,000 cloud infrastructure credits per finalist team", "Direct VC demo day invites"]'::jsonb,
-    '#apply-hack', '["Python", "React", "Machine Learning"]'::jsonb,
-    '["AI", "Open Source", "Product Engineering"]'::jsonb, '{"years": [1, 2, 3, 4], "branches": ["AI & Data Science", "Computer Science"], "minCgpa": 7.0, "mandatoryFlags": {"years": true, "branches": true, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Beginner"}'::jsonb,
-    '₹5,00,000 prize pool', 'curated_seed', 'approved'
+    'opp-aicte-saksham-2026', 'AICTE - Saksham Scholarship Scheme For Specially Abled Student (Technical Degree)', 'All India Council for Technical Education (AICTE) / NSP',
+    'Scholarship', 'On-site', 'India',
+    0, '2026-12-31'::date,
+    0, '2026-06-01'::date,
+    'Welfare-based AICTE scheme hosted on the National Scholarship Portal (NSP) supporting specially-abled students pursuing technical degree courses in AICTE-approved institutions.', '["Listed under AICTE Student Development Schemes on National Scholarship Portal", "Student applications open until 31-12-2026; Institute verification open until 15-01-2027"]'::jsonb,
+    'https://scholarships.gov.in/All-Scholarships', '["Engineering", "Technical Education"]'::jsonb,
+    '["Engineering", "Accessibility", "Higher Education"]'::jsonb, '{"years": [], "yearsText": "Not specified", "branches": ["Any Engineering", "Computer Science", "AI & Data Science", "Information Technology", "Mechanical Engineering", "Electronics & Communication"], "branchesText": "Technical Degree in AICTE-approved institutions", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "Specially-abled students enrolled in AICTE-approved technical degree programs (complete NSP One Time Registration before applying).", "mandatoryFlags": {"years": false, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Not specified', 'official_verified',
+    'https://scholarships.gov.in/All-Scholarships', 'approved'
 )
 ON CONFLICT (id) DO UPDATE SET
     title = EXCLUDED.title,
@@ -151,22 +155,457 @@ ON CONFLICT (id) DO UPDATE SET
     skills_required = EXCLUDED.skills_required,
     interests_tags = EXCLUDED.interests_tags,
     eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
 
 INSERT INTO public.opportunities (
     id, title, organization, type, mode, location,
     deadline_days_offset, deadline, posted_at_days_offset, posted_at,
     description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
 ) VALUES (
-    'opp-fellowship-openml', 'Open ML Student Fellowship', 'Frontier AI Foundation',
+    'opp-aicte-swanath-2026', 'AICTE - Swanath Scholarship Scheme (Technical Degree)', 'All India Council for Technical Education (AICTE) / NSP',
+    'Scholarship', 'On-site', 'India',
+    0, '2026-12-31'::date,
+    0, '2026-06-01'::date,
+    'Welfare-based AICTE scholarship scheme hosted on the National Scholarship Portal (NSP) for eligible students pursuing technical degree courses in India.', '["Hosted on the National Scholarship Portal (Academic Year 2026-27)", "Student applications open until 31-12-2026; Institute verification open until 15-01-2027"]'::jsonb,
+    'https://scholarships.gov.in/All-Scholarships', '["Engineering", "Technical Education"]'::jsonb,
+    '["Engineering", "Higher Education", "Social Welfare"]'::jsonb, '{"years": [], "yearsText": "Not specified", "branches": ["Any Engineering", "Computer Science", "AI & Data Science", "Information Technology"], "branchesText": "Technical Degree in AICTE-approved institutions", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "Eligible students pursuing Technical Degree courses under AICTE Swanath guidelines on the National Scholarship Portal.", "mandatoryFlags": {"years": false, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Not specified', 'official_verified',
+    'https://scholarships.gov.in/All-Scholarships', 'approved'
+)
+ON CONFLICT (id) DO UPDATE SET
+    title = EXCLUDED.title,
+    organization = EXCLUDED.organization,
+    type = EXCLUDED.type,
+    mode = EXCLUDED.mode,
+    location = EXCLUDED.location,
+    deadline_days_offset = EXCLUDED.deadline_days_offset,
+    deadline = EXCLUDED.deadline,
+    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
+    posted_at = EXCLUDED.posted_at,
+    description = EXCLUDED.description,
+    benefits = EXCLUDED.benefits,
+    apply_url = EXCLUDED.apply_url,
+    skills_required = EXCLUDED.skills_required,
+    interests_tags = EXCLUDED.interests_tags,
+    eligibility = EXCLUDED.eligibility,
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
+
+INSERT INTO public.opportunities (
+    id, title, organization, type, mode, location,
+    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
+    description, benefits, apply_url, skills_required, interests_tags,
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
+) VALUES (
+    'opp-nsp-pmusp-csss-2026', 'PM-USP Central Sector Scheme of Scholarship for College & University Students (CSSS)', 'Department of Higher Education, Govt. of India / NSP',
+    'Scholarship', 'On-site', 'India',
+    0, '2026-12-31'::date,
+    0, '2026-06-02'::date,
+    'Merit-based Central Sector Scholarship scheme by the Department of Higher Education for college and university students across India via the National Scholarship Portal (Academic Year 2026-27).', '["Central Government merit scholarship via Direct Benefit Transfer (DBT)", "Student applications open until 31-12-2026; Institute verification open until 15-01-2027"]'::jsonb,
+    'https://scholarships.gov.in/All-Scholarships', '["Academic Merit", "Higher Education"]'::jsonb,
+    '["Higher Education", "Merit Scholarship"]'::jsonb, '{"years": [], "yearsText": "Not specified", "branches": [], "branchesText": "Not specified", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "College and university students meeting PM-USP Central Sector Scheme specifications on scholarships.gov.in.", "mandatoryFlags": {"years": false, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Not specified', 'official_verified',
+    'https://scholarships.gov.in/All-Scholarships', 'approved'
+)
+ON CONFLICT (id) DO UPDATE SET
+    title = EXCLUDED.title,
+    organization = EXCLUDED.organization,
+    type = EXCLUDED.type,
+    mode = EXCLUDED.mode,
+    location = EXCLUDED.location,
+    deadline_days_offset = EXCLUDED.deadline_days_offset,
+    deadline = EXCLUDED.deadline,
+    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
+    posted_at = EXCLUDED.posted_at,
+    description = EXCLUDED.description,
+    benefits = EXCLUDED.benefits,
+    apply_url = EXCLUDED.apply_url,
+    skills_required = EXCLUDED.skills_required,
+    interests_tags = EXCLUDED.interests_tags,
+    eligibility = EXCLUDED.eligibility,
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
+
+INSERT INTO public.opportunities (
+    id, title, organization, type, mode, location,
+    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
+    description, benefits, apply_url, skills_required, interests_tags,
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
+) VALUES (
+    'opp-ugc-pg-scholarship-2026', 'National Scholarship for Post Graduate Studies (UGC)', 'University Grants Commission (UGC) / NSP',
+    'Scholarship', 'On-site', 'India',
+    0, '2026-12-31'::date,
+    0, '2026-09-16'::date,
+    'Merit-based scholarship scheme administered by the University Grants Commission (UGC) on the National Scholarship Portal for postgraduate students in India for Academic Year 2026-27.', '["Central UGC merit scholarship on the National Scholarship Portal", "Student applications open until 31-12-2026; Institute verification open until 15-01-2027"]'::jsonb,
+    'https://scholarships.gov.in/All-Scholarships', '["Research", "Postgraduate Studies"]'::jsonb,
+    '["Postgraduate", "Research", "Higher Education"]'::jsonb, '{"years": [5], "yearsText": "Postgraduate students", "branches": [], "branchesText": "Not specified", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "Postgraduate students meeting UGC National Scholarship specifications on the National Scholarship Portal.", "mandatoryFlags": {"years": false, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Not specified', 'official_verified',
+    'https://scholarships.gov.in/All-Scholarships', 'approved'
+)
+ON CONFLICT (id) DO UPDATE SET
+    title = EXCLUDED.title,
+    organization = EXCLUDED.organization,
+    type = EXCLUDED.type,
+    mode = EXCLUDED.mode,
+    location = EXCLUDED.location,
+    deadline_days_offset = EXCLUDED.deadline_days_offset,
+    deadline = EXCLUDED.deadline,
+    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
+    posted_at = EXCLUDED.posted_at,
+    description = EXCLUDED.description,
+    benefits = EXCLUDED.benefits,
+    apply_url = EXCLUDED.apply_url,
+    skills_required = EXCLUDED.skills_required,
+    interests_tags = EXCLUDED.interests_tags,
+    eligibility = EXCLUDED.eligibility,
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
+
+INSERT INTO public.opportunities (
+    id, title, organization, type, mode, location,
+    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
+    description, benefits, apply_url, skills_required, interests_tags,
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
+) VALUES (
+    'opp-mnre-renewable-fellowship-2026', 'National Renewable Energy Fellowship Scheme', 'Ministry of New and Renewable Energy (MNRE) / NSP',
+    'Fellowship', 'On-site', 'India',
+    0, '2026-12-31'::date,
+    0, '2026-06-01'::date,
+    'Merit-based national fellowship scheme by the Ministry of New and Renewable Energy (MNRE) listed on the National Scholarship Portal for Academic Year 2026-27.', '["Central Ministry fellowship via National Scholarship Portal", "Student applications open until 31-12-2026; Institute verification open until 15-01-2027"]'::jsonb,
+    'https://scholarships.gov.in/All-Scholarships', '["Renewable Energy", "Clean Energy", "Research"]'::jsonb,
+    '["Clean Energy", "Sustainability", "Research"]'::jsonb, '{"years": [], "yearsText": "Not specified", "branches": [], "branchesText": "Not specified", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "Students meeting Ministry of New and Renewable Energy fellowship specifications on scholarships.gov.in.", "mandatoryFlags": {"years": false, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Not specified', 'official_verified',
+    'https://scholarships.gov.in/All-Scholarships', 'approved'
+)
+ON CONFLICT (id) DO UPDATE SET
+    title = EXCLUDED.title,
+    organization = EXCLUDED.organization,
+    type = EXCLUDED.type,
+    mode = EXCLUDED.mode,
+    location = EXCLUDED.location,
+    deadline_days_offset = EXCLUDED.deadline_days_offset,
+    deadline = EXCLUDED.deadline,
+    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
+    posted_at = EXCLUDED.posted_at,
+    description = EXCLUDED.description,
+    benefits = EXCLUDED.benefits,
+    apply_url = EXCLUDED.apply_url,
+    skills_required = EXCLUDED.skills_required,
+    interests_tags = EXCLUDED.interests_tags,
+    eligibility = EXCLUDED.eligibility,
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
+
+INSERT INTO public.opportunities (
+    id, title, organization, type, mode, location,
+    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
+    description, benefits, apply_url, skills_required, interests_tags,
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
+) VALUES (
+    'opp-jncasr-srfp-2027', 'Summer Research Fellowship Programme (SRFP) 2027', 'Jawaharlal Nehru Centre for Advanced Scientific Research (JNCASR)',
+    'Research', 'On-site', 'Bengaluru, India',
+    0, '2027-01-15'::date,
+    0, '2026-12-02'::date,
+    'Two months of summer research training (April–July) under JNCASR scientists across Life Sciences, Chemical Sciences, Chemical Biology, Physical Sciences, Materials Sciences, and Engineering Sciences (including AI in physics and AI/ML for materials).', '["₹12,500 per month fellowship for stay and boarding", "Third AC (3A) Express train fare from nearest station to Bengaluru and back"]'::jsonb,
+    'https://www.jncasr.ac.in/academic/fandeprogrammes/srfp', '["Python", "Machine Learning", "Research"]'::jsonb,
+    '["Research", "AI", "Science & Engineering"]'::jsonb, '{"years": [1, 2, 3, 4], "yearsText": "1st–3rd Yr B.S./B.E./B.Tech, 1st–2nd Yr B.Sc., 1st Yr M.Sc./M.E./M.Tech, 1st–4th Yr Integrated", "branches": ["Computer Science", "AI & Data Science", "Mechanical Engineering", "Electronics & Communication", "Mathematics & Computing", "Any Engineering"], "branchesText": "Science, Engineering, Pharmacy, Technology, Medicine, Agriculture, or Veterinary Sciences", "minCgpa": 6.0, "minCgpaText": "Min 60% in qualifying degree semesters (65% in Class X & XII)", "eligibilitySummary": "At least 65% in aggregate & core subjects in Class X & XII and at least 60% in previous degree semesters; Mathematics in Class X & XII required for Chemical Sciences / Chemical Biology.", "mandatoryFlags": {"years": true, "branches": false, "minCgpa": true, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    '₹12,500 / month + 3rd AC train fare', 'official_verified',
+    'https://www.jncasr.ac.in/academic/fandeprogrammes/srfp', 'approved'
+)
+ON CONFLICT (id) DO UPDATE SET
+    title = EXCLUDED.title,
+    organization = EXCLUDED.organization,
+    type = EXCLUDED.type,
+    mode = EXCLUDED.mode,
+    location = EXCLUDED.location,
+    deadline_days_offset = EXCLUDED.deadline_days_offset,
+    deadline = EXCLUDED.deadline,
+    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
+    posted_at = EXCLUDED.posted_at,
+    description = EXCLUDED.description,
+    benefits = EXCLUDED.benefits,
+    apply_url = EXCLUDED.apply_url,
+    skills_required = EXCLUDED.skills_required,
+    interests_tags = EXCLUDED.interests_tags,
+    eligibility = EXCLUDED.eligibility,
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
+
+INSERT INTO public.opportunities (
+    id, title, organization, type, mode, location,
+    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
+    description, benefits, apply_url, skills_required, interests_tags,
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
+) VALUES (
+    'opp-jncasr-nesrf-2027', 'North-East Summer Research Fellowship (NE-SRF) 2027', 'Jawaharlal Nehru Centre for Advanced Scientific Research (JNCASR)',
+    'Research', 'On-site', 'North-East India',
+    0, '2027-01-15'::date,
+    0, '2026-11-28'::date,
+    'Two-month summer research fellowship for students domiciled in the seven sister states of Northeast India to work with faculty mentors from the Network of Faculty Mentors from the NE states in natural sciences or engineering.', '["Two-month mentored research project with FMNE faculty in natural sciences or engineering"]'::jsonb,
+    'https://www.jncasr.ac.in/fandeprogrammes', '["Research", "Science", "Engineering"]'::jsonb,
+    '["Research", "Natural Sciences", "Engineering"]'::jsonb, '{"years": [], "yearsText": "Not specified", "branches": ["Any Engineering", "Computer Science", "AI & Data Science", "Mechanical Engineering", "Electronics & Communication"], "branchesText": "B.Sc., B.Tech., M.Sc., MBBS, or similar degree programs", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "Students domiciled in the seven sister states of Northeast India currently enrolled in B.Sc., B.Tech., M.Sc., MBBS, or similar degree programs.", "mandatoryFlags": {"years": false, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Not specified', 'official_verified',
+    'https://www.jncasr.ac.in/fandeprogrammes', 'approved'
+)
+ON CONFLICT (id) DO UPDATE SET
+    title = EXCLUDED.title,
+    organization = EXCLUDED.organization,
+    type = EXCLUDED.type,
+    mode = EXCLUDED.mode,
+    location = EXCLUDED.location,
+    deadline_days_offset = EXCLUDED.deadline_days_offset,
+    deadline = EXCLUDED.deadline,
+    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
+    posted_at = EXCLUDED.posted_at,
+    description = EXCLUDED.description,
+    benefits = EXCLUDED.benefits,
+    apply_url = EXCLUDED.apply_url,
+    skills_required = EXCLUDED.skills_required,
+    interests_tags = EXCLUDED.interests_tags,
+    eligibility = EXCLUDED.eligibility,
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
+
+INSERT INTO public.opportunities (
+    id, title, organization, type, mode, location,
+    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
+    description, benefits, apply_url, skills_required, interests_tags,
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
+) VALUES (
+    'opp-hacktu-8-2027', 'HackTU 8.0 (MLH Associated Hackathon)', 'Creative Computing Society, Thapar Institute (TIET Patiala)',
+    'Hackathon', 'On-site', 'Patiala, Punjab, India',
+    0, '2027-01-18'::date,
+    0, '2026-12-09'::date,
+    'Flagship MLH-partnered national hackathon organized by the Creative Computing Society at Thapar Institute of Engineering and Technology (6–7 February 2027). Teams build prototypes across AI, Machine Learning, Cybersecurity, Web3, Sustainability, and Smart Cities.', '["₹1,65,000 INR organizer cash prizes (Winner ₹70k, 1st Runner Up ₹45k, 2nd Runner Up ₹30k, Best All Girls ₹10k, Best First Years ₹10k)", "₹15,000 Howa Co. Ltd. sponsor track + $630 USD CodeCrafters VIP memberships"]'::jsonb,
+    'https://hacktu-8.devfolio.co/', '["Python", "React", "Machine Learning", "Cybersecurity"]'::jsonb,
+    '["AI", "Web3", "Cybersecurity", "Product Engineering"]'::jsonb, '{"years": [1, 2, 3, 4], "yearsText": "Open to students (teams of 4–5 members)", "branches": [], "branchesText": "Not specified", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "Student teams of 4–5 members; applications close Jan 18, 2027 on Devfolio.", "mandatoryFlags": {"years": false, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    '₹1,80,000 INR + $630 sponsor perks', 'official_verified',
+    'https://hacktu-8.devfolio.co/', 'approved'
+)
+ON CONFLICT (id) DO UPDATE SET
+    title = EXCLUDED.title,
+    organization = EXCLUDED.organization,
+    type = EXCLUDED.type,
+    mode = EXCLUDED.mode,
+    location = EXCLUDED.location,
+    deadline_days_offset = EXCLUDED.deadline_days_offset,
+    deadline = EXCLUDED.deadline,
+    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
+    posted_at = EXCLUDED.posted_at,
+    description = EXCLUDED.description,
+    benefits = EXCLUDED.benefits,
+    apply_url = EXCLUDED.apply_url,
+    skills_required = EXCLUDED.skills_required,
+    interests_tags = EXCLUDED.interests_tags,
+    eligibility = EXCLUDED.eligibility,
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
+
+INSERT INTO public.opportunities (
+    id, title, organization, type, mode, location,
+    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
+    description, benefits, apply_url, skills_required, interests_tags,
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
+) VALUES (
+    'opp-hack2027-simats', 'HACK2027 (National 24-Hour Hybrid Hackathon)', 'SIMATS Engineering (Saveetha School of Engineering)',
+    'Hackathon', 'Hybrid', 'Chennai, Tamil Nadu, India',
+    0, '2027-01-19'::date,
+    0, '2026-11-22'::date,
+    'National-level hybrid hackathon hosted by SIMATS Engineering, Chennai. Round 1 consists of online idea and PPT screening to shortlist the top 75 teams nationwide for the 24-hour offline finale on February 18–19, 2027.', '["Top 75 shortlisted teams invited to 24-hour on-campus finale at SIMATS Engineering, Chennai", "Industry and academic mentorship checkpoints"]'::jsonb,
+    'https://hack2027.devfolio.co/', '["Python", "React", "AI", "Software Engineering"]'::jsonb,
+    '["AI", "Hardware", "Product Engineering"]'::jsonb, '{"years": [1, 2, 3, 4], "yearsText": "Open to students (teams of 2–4 members)", "branches": [], "branchesText": "Not specified", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "Student teams of 2–4 members across India; Round 1 online PPT screening followed by offline finale.", "mandatoryFlags": {"years": false, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Not specified', 'official_verified',
+    'https://hack2027.devfolio.co/', 'approved'
+)
+ON CONFLICT (id) DO UPDATE SET
+    title = EXCLUDED.title,
+    organization = EXCLUDED.organization,
+    type = EXCLUDED.type,
+    mode = EXCLUDED.mode,
+    location = EXCLUDED.location,
+    deadline_days_offset = EXCLUDED.deadline_days_offset,
+    deadline = EXCLUDED.deadline,
+    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
+    posted_at = EXCLUDED.posted_at,
+    description = EXCLUDED.description,
+    benefits = EXCLUDED.benefits,
+    apply_url = EXCLUDED.apply_url,
+    skills_required = EXCLUDED.skills_required,
+    interests_tags = EXCLUDED.interests_tags,
+    eligibility = EXCLUDED.eligibility,
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
+
+INSERT INTO public.opportunities (
+    id, title, organization, type, mode, location,
+    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
+    description, benefits, apply_url, skills_required, interests_tags,
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
+) VALUES (
+    'opp-cern-summer-2027', 'CERN Summer Student Programme 2027 (Member and Non-Member State)', 'CERN (European Organization for Nuclear Research)',
+    'Fellowship', 'On-site', 'Geneva, Switzerland',
+    0, '2027-01-21'::date,
+    0, '2026-12-01'::date,
+    'Join a research or engineering team at CERN in Geneva for 8 to 13 weeks (ideal start date June 14, 2027) contributing to experimental, engineering, IT, or computing projects alongside CERN lectures and workshops.', '["94 CHF per calendar day net subsistence allowance", "CERN comprehensive health insurance scheme coverage and travel expenses (per circumstances)", "Extensive physics & CERN Openlab IT lecture series and accommodation assistance"]'::jsonb,
+    'https://careers.cern/jobs/cern-summer-student-programme-2026-member-and-non-member-state/', '["Computer Science", "Physics", "Engineering", "Mathematics"]'::jsonb,
+    '["Research", "Physics", "Computing", "Systems"]'::jsonb, '{"years": [3, 4, 5], "yearsText": "6+ semesters completed (Bachelor''s or Master''s, not PhD)", "branches": ["Computer Science", "Physics", "Mathematics & Computing", "Any Engineering", "Electronics & Communication", "Mechanical Engineering"], "branchesText": "Physics, Engineering, Computer Science, or Mathematics", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "Bachelor''s or Master''s student (not PhD) with at least 6 semesters (3 years) completed by summer 2027; enrolled full-time during summer; good English; all nationals welcome.", "mandatoryFlags": {"years": true, "branches": true, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["Global", "India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    '94 CHF / calendar day + travel & health insurance', 'official_verified',
+    'https://careers.cern/jobs/cern-summer-student-programme-2026-member-and-non-member-state/', 'approved'
+)
+ON CONFLICT (id) DO UPDATE SET
+    title = EXCLUDED.title,
+    organization = EXCLUDED.organization,
+    type = EXCLUDED.type,
+    mode = EXCLUDED.mode,
+    location = EXCLUDED.location,
+    deadline_days_offset = EXCLUDED.deadline_days_offset,
+    deadline = EXCLUDED.deadline,
+    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
+    posted_at = EXCLUDED.posted_at,
+    description = EXCLUDED.description,
+    benefits = EXCLUDED.benefits,
+    apply_url = EXCLUDED.apply_url,
+    skills_required = EXCLUDED.skills_required,
+    interests_tags = EXCLUDED.interests_tags,
+    eligibility = EXCLUDED.eligibility,
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
+
+INSERT INTO public.opportunities (
+    id, title, organization, type, mode, location,
+    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
+    description, benefits, apply_url, skills_required, interests_tags,
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
+) VALUES (
+    'opp-uqiitd-phd-2027', 'UQ–IIT Delhi Joint PhD Program (16th Cohort, July 2027)', 'IIT Delhi & The University of Queensland',
+    'Research', 'On-site', 'New Delhi, India & Brisbane, Australia',
+    0, '2027-01-29'::date,
+    0, '2026-12-21'::date,
+    'Joint Doctor of Philosophy (PhD) program (up to 4 years full-time) jointly supervised by faculty at IIT Delhi and The University of Queensland across science, technology, engineering, management, design, humanities, and social sciences.', '["Scholarship offered to selected candidates for up to 4 years of candidature", "Joint PhD degree from IIT Delhi and The University of Queensland; at least 1 year spent at UQ"]'::jsonb,
+    'https://home.iitd.ac.in/show.php?id=1000&in_sections=News', '["Research", "STEM", "Data Science"]'::jsonb,
+    '["Research", "AI", "Science & Engineering"]'::jsonb, '{"years": [4, 5], "yearsText": "Prospective PhD applicants (check uqiitd.org/study/)", "branches": [], "branchesText": "Science, Technology, Engineering, Management, Design, Humanities & Social Sciences", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "Submit online Expression of Interest by Jan 29, 2027 (7:00 PM IST); full eligibility criteria listed at uqiitd.org/study/.", "mandatoryFlags": {"years": false, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India", "Global"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Scholarship up to 4 years (exact amount Not specified)', 'official_verified',
+    'https://home.iitd.ac.in/show.php?id=1000&in_sections=News', 'approved'
+)
+ON CONFLICT (id) DO UPDATE SET
+    title = EXCLUDED.title,
+    organization = EXCLUDED.organization,
+    type = EXCLUDED.type,
+    mode = EXCLUDED.mode,
+    location = EXCLUDED.location,
+    deadline_days_offset = EXCLUDED.deadline_days_offset,
+    deadline = EXCLUDED.deadline,
+    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
+    posted_at = EXCLUDED.posted_at,
+    description = EXCLUDED.description,
+    benefits = EXCLUDED.benefits,
+    apply_url = EXCLUDED.apply_url,
+    skills_required = EXCLUDED.skills_required,
+    interests_tags = EXCLUDED.interests_tags,
+    eligibility = EXCLUDED.eligibility,
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
+
+INSERT INTO public.opportunities (
+    id, title, organization, type, mode, location,
+    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
+    description, benefits, apply_url, skills_required, interests_tags,
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
+) VALUES (
+    'opp-iiith-amgen-2027', 'Amgen Scholars Program at IIIT Hyderabad 2027', 'International Institute of Information Technology (IIIT) Hyderabad',
+    'Research', 'On-site', 'Hyderabad, Telangana, India',
+    0, '2027-02-01'::date,
+    0, '2026-11-01'::date,
+    'Intensive 8-week undergraduate summer research program (June 7 – August 5, 2027) for 10 scholars in Asia emphasizing AI and Machine Learning applications in healthcare, drug design & discovery, cheminformatics, genomics, and fundamental sciences, culminating in the Amgen Scholars Asia Symposium in Kyoto.', '["₹1,72,000 total stipend (half in first week of July, remainder at program end)", "Economy flight tickets (home city → Hyderabad → Kyoto → home city)", "On-campus accommodation and meals for most days"]'::jsonb,
+    'https://amgenscholars.iiit.ac.in/index.html', '["Python", "Machine Learning", "AI", "Research"]'::jsonb,
+    '["AI", "Machine Learning", "Bioinformatics", "Research"]'::jsonb, '{"years": [2, 3], "yearsText": "UG with 2+ years completed by Jun 6, 2027 & 1+ semester remaining", "branches": [], "branchesText": "Any undergraduate discipline with Mathematics as a subject", "minCgpa": null, "minCgpaText": "Not specified (explicitly no minimum CGPA cutoff)", "eligibilitySummary": "Undergraduate students in Asia completing 2+ years by June 6, 2027 with at least 1 semester remaining afterward; maths coursework required; prior coding desirable; English proficiency; two referee letters due Feb 6, 2027.", "mandatoryFlags": {"years": true, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India", "Asia"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    '₹1,72,000 total + stay, meals & flights', 'official_verified',
+    'https://amgenscholars.iiit.ac.in/index.html', 'approved'
+)
+ON CONFLICT (id) DO UPDATE SET
+    title = EXCLUDED.title,
+    organization = EXCLUDED.organization,
+    type = EXCLUDED.type,
+    mode = EXCLUDED.mode,
+    location = EXCLUDED.location,
+    deadline_days_offset = EXCLUDED.deadline_days_offset,
+    deadline = EXCLUDED.deadline,
+    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
+    posted_at = EXCLUDED.posted_at,
+    description = EXCLUDED.description,
+    benefits = EXCLUDED.benefits,
+    apply_url = EXCLUDED.apply_url,
+    skills_required = EXCLUDED.skills_required,
+    interests_tags = EXCLUDED.interests_tags,
+    eligibility = EXCLUDED.eligibility,
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
+
+INSERT INTO public.opportunities (
+    id, title, organization, type, mode, location,
+    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
+    description, benefits, apply_url, skills_required, interests_tags,
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
+) VALUES (
+    'opp-isro-vssc-project-2027', 'VSSC Academic Project Work (B.E./B.Tech/B.Sc/Diploma) — Apr–Jun 2027', 'Vikram Sarabhai Space Centre (VSSC), ISRO',
+    'Research', 'On-site', 'Thiruvananthapuram, Kerala, India',
+    0, '2027-02-15'::date,
+    0, '2026-12-01'::date,
+    'Academic project work slot (April 1, 2027 – June 30, 2027) at Vikram Sarabhai Space Centre (ISRO) for B.E./B.Tech/B.Sc/Diploma students. Applicants download the approved form, get institutional approval, and email before the due date.', '["Academic project mentorship at ISRO''s Vikram Sarabhai Space Centre"]'::jsonb,
+    'https://vsscinternship.vssc.gov.in/HRDD_LOGIN/', '["Engineering", "Aerospace", "Research"]'::jsonb,
+    '["Space Tech", "Aerospace", "Engineering"]'::jsonb, '{"years": [3, 4], "yearsText": "B.E./B.Tech/B.Sc/Diploma students", "branches": ["Any Engineering", "Mechanical Engineering", "Electronics & Communication", "Computer Science"], "branchesText": "B.E./B.Tech/B.Sc/Diploma", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "B.E./B.Tech/B.Sc/Diploma students; duly filled and approved form to be sent before 15 Feb 2027.", "mandatoryFlags": {"years": false, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Not specified', 'official_verified',
+    'https://vsscinternship.vssc.gov.in/HRDD_LOGIN/', 'approved'
+)
+ON CONFLICT (id) DO UPDATE SET
+    title = EXCLUDED.title,
+    organization = EXCLUDED.organization,
+    type = EXCLUDED.type,
+    mode = EXCLUDED.mode,
+    location = EXCLUDED.location,
+    deadline_days_offset = EXCLUDED.deadline_days_offset,
+    deadline = EXCLUDED.deadline,
+    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
+    posted_at = EXCLUDED.posted_at,
+    description = EXCLUDED.description,
+    benefits = EXCLUDED.benefits,
+    apply_url = EXCLUDED.apply_url,
+    skills_required = EXCLUDED.skills_required,
+    interests_tags = EXCLUDED.interests_tags,
+    eligibility = EXCLUDED.eligibility,
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
+
+INSERT INTO public.opportunities (
+    id, title, organization, type, mode, location,
+    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
+    description, benefits, apply_url, skills_required, interests_tags,
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
+) VALUES (
+    'opp-lfx-cncf-2027-t1', 'LFX Mentorship Term 01 - 2027 (March–May, CNCF / Linux Foundation)', 'Cloud Native Computing Foundation (CNCF) / Linux Foundation',
     'Fellowship', 'Remote', 'Remote (Global)',
-    2, '2026-12-28'::date,
-    -20, '2026-12-06'::date,
-    'A 6-month stipend-backed fellowship dedicated to open-source model optimization, synthetic dataset curation, and reproducible benchmark evaluations.', '["$1,500 monthly research stipend", "Direct commit access to high-impact open source repositories", "Conference travel sponsorship"]'::jsonb,
-    '#apply-fellowship', '["Python", "SQL", "Machine Learning"]'::jsonb,
-    '["Open Source", "AI", "Data Science"]'::jsonb, '{"years": [2, 3, 4], "branches": ["Computer Science", "AI & Data Science"], "minCgpa": 7.5, "mandatoryFlags": {"years": true, "branches": true, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India", "Global"], "experience": "Beginner"}'::jsonb,
-    '$1,500 / month', 'curated_seed', 'approved'
+    0, '2027-02-16'::date,
+    0, '2026-12-27'::date,
+    'Three-month full-time remote open-source mentorship program pairing contributors with CNCF project maintainers. Project proposals open Jan 6–27, 2027, and mentee applications run Feb 3–16, 2027 (23:59 UTC).', '["1-on-1 mentorship from CNCF open-source project maintainers", "Fully remote 3-month full-time program"]'::jsonb,
+    'https://github.com/cncf/mentoring/blob/main/programs/lfx-mentorship/2027/01-Mar-May/README.md', '["Go", "Kubernetes", "Docker", "Linux", "Open Source"]'::jsonb,
+    '["Open Source", "Cloud", "Systems"]'::jsonb, '{"years": [], "yearsText": "Not specified", "branches": [], "branchesText": "Not specified", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "Open to mentee candidates worldwide during the Feb 3 – Feb 16, 2027 application window.", "mandatoryFlags": {"years": false, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["Global", "India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Not specified', 'official_verified',
+    'https://github.com/cncf/mentoring/blob/main/programs/lfx-mentorship/2027/01-Mar-May/README.md', 'approved'
 )
 ON CONFLICT (id) DO UPDATE SET
     title = EXCLUDED.title,
@@ -184,22 +623,25 @@ ON CONFLICT (id) DO UPDATE SET
     skills_required = EXCLUDED.skills_required,
     interests_tags = EXCLUDED.interests_tags,
     eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
 
 INSERT INTO public.opportunities (
     id, title, organization, type, mode, location,
     deadline_days_offset, deadline, posted_at_days_offset, posted_at,
     description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
 ) VALUES (
-    'opp-research-neuromorphic', 'Undergraduate Research Fellowship in Cognitive Systems', 'Center for Advanced Computing Science',
-    'Research', 'Hybrid', 'Bengaluru, India',
-    5, '2026-12-31'::date,
-    -14, '2026-12-12'::date,
-    'Work under professor guidance exploring attention mechanisms in sparse neural architectures. Co-author research submissions to leading computational workshops.', '["₹28,000 / month research fellowship", "Full paper publication sponsorship", "Recommendation letters for global graduate schools"]'::jsonb,
-    '#apply-research-cacs', '["Python", "Machine Learning"]'::jsonb,
-    '["AI", "Research", "Data Science"]'::jsonb, '{"years": [2, 3], "branches": ["AI & Data Science", "Computer Science"], "minCgpa": 7.5, "mandatoryFlags": {"years": true, "branches": true, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Beginner"}'::jsonb,
-    '₹28,000 / month', 'curated_seed', 'approved'
+    'opp-aicte-pg-2026', 'AICTE Post Graduate (PG) Scholarship Scheme (GATE/CEED) 2026–27', 'All India Council for Technical Education (AICTE)',
+    'Scholarship', 'On-site', 'India',
+    0, '2027-03-15'::date,
+    0, '2026-10-01'::date,
+    'AICTE Post Graduate Scholarship via DBT (PFMS/ABPS) for 1st-year students admitted in A/Y 2026–27 within approved intake of AICTE-approved M.E./M.Tech./M.Des. programs having qualifying marks with a valid GATE/CEED score card. Institutes create student IDs by Feb 28, 2027.', '["Direct Benefit Transfer (DBT) disbursement for up to 24 months or course completion"]'::jsonb,
+    'https://pgscholarship.aicte.gov.in/', '["GATE", "CEED", "Engineering", "Design"]'::jsonb,
+    '["Postgraduate", "Engineering", "Research"]'::jsonb, '{"years": [5], "yearsText": "1st Year M.E./M.Tech./M.Des. (A/Y 2026–27)", "branches": ["Any Engineering", "Computer Science", "Mechanical Engineering", "Electronics & Communication", "Civil Engineering"], "branchesText": "AICTE-approved M.E./M.Tech./M.Des. (valid GATE/CEED score)", "minCgpa": null, "minCgpaText": "Not specified (valid GATE/CEED score card required)", "eligibilitySummary": "1st year full-time students admitted in 2026–27 to AICTE-approved M.E./M.Tech./M.Des. with valid GATE/CEED score card and Aadhaar-linked general savings bank account.", "mandatoryFlags": {"years": true, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Not specified', 'official_verified',
+    'https://pgscholarship.aicte.gov.in/', 'approved'
 )
 ON CONFLICT (id) DO UPDATE SET
     title = EXCLUDED.title,
@@ -217,22 +659,25 @@ ON CONFLICT (id) DO UPDATE SET
     skills_required = EXCLUDED.skills_required,
     interests_tags = EXCLUDED.interests_tags,
     eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
 
 INSERT INTO public.opportunities (
     id, title, organization, type, mode, location,
     deadline_days_offset, deadline, posted_at_days_offset, posted_at,
     description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
 ) VALUES (
-    'opp-scholarship-women-tech', 'Ada Lovelace STEM Leadership Scholarship', 'Future of Computing Trust',
-    'Scholarship', 'Remote', 'India',
-    4, '2026-12-30'::date,
-    -25, '2026-12-01'::date,
-    'Merit and potential scholarship supporting women pursuing undergraduate degrees in Artificial Intelligence, Computer Science, and Data Engineering.', '["₹1,50,000 tuition grant", "Dedicated executive woman leader mentorship for 1 year", "Fast-track internship interviews"]'::jsonb,
-    '#apply-scholarship-ada', '["Python", "Machine Learning", "Research Writing"]'::jsonb,
-    '["AI", "Data Science"]'::jsonb, '{"years": [1, 2, 3], "branches": ["AI & Data Science", "Computer Science"], "minCgpa": 7.8, "mandatoryFlags": {"years": true, "branches": true, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Beginner"}'::jsonb,
-    '₹1,50,000 grant', 'curated_seed', 'approved'
+    'opp-isro-lpsc-2027', 'LPSC Student Internship (Slot-1: May–July 2027)', 'Liquid Propulsion Systems Centre (LPSC), ISRO',
+    'Internship', 'On-site', 'Valiamala & Bengaluru, India',
+    0, '2027-03-15'::date,
+    0, '2026-12-01'::date,
+    '21-to-45 day technical internship at LPSC/ISRO (Batch 1: May 1 – June 15; Batch 2: June 16 – July 31). Completed applications endorsed by Principal/HOD are accepted Feb 16 – Mar 15, 2027.', '["Hands-on technical exposure to ISRO liquid propulsion systems (unpaid)"]'::jsonb,
+    'https://www.lpsc.gov.in/Internship.html', '["Mechanical Engineering", "Aerospace", "Electronics", "Computer Science"]'::jsonb,
+    '["Space Tech", "Aerospace", "Engineering"]'::jsonb, '{"years": [3, 4, 5], "yearsText": "BE/B.Tech (completed 4th semester) or ME/M.Tech (completed 1st year)", "branches": ["Mechanical Engineering", "Aerospace Engineering", "Electronics & Communication", "Computer Science", "Civil Engineering", "Chemical Engineering"], "branchesText": "Mechanical, Aerospace, Electronics, Computer Science, Civil, Chemical Engineering & related", "minCgpa": 6.32, "minCgpaText": "6.32 / 10 CGPA (or 60% minimum aggregate)", "eligibilitySummary": "Indian citizens in regular on-campus BE/B.Tech (4th sem completed) or ME/M.Tech (1st year completed) with min 60% or 6.32 CGPA.", "mandatoryFlags": {"years": true, "branches": true, "minCgpa": true, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Unpaid (No stipend/remuneration/financial assistance)', 'official_verified',
+    'https://www.lpsc.gov.in/Internship.html', 'approved'
 )
 ON CONFLICT (id) DO UPDATE SET
     title = EXCLUDED.title,
@@ -250,22 +695,25 @@ ON CONFLICT (id) DO UPDATE SET
     skills_required = EXCLUDED.skills_required,
     interests_tags = EXCLUDED.interests_tags,
     eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
 
 INSERT INTO public.opportunities (
     id, title, organization, type, mode, location,
     deadline_days_offset, deadline, posted_at_days_offset, posted_at,
     description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
 ) VALUES (
-    'opp-intern-data-analyst', 'Junior Data Science & Analytics Intern', 'KiteWave Systems',
-    'Internship', 'Hybrid', 'Bengaluru, India',
-    5, '2026-12-31'::date,
-    -7, '2026-12-19'::date,
-    'Transform messy streaming event streams into actionable customer engagement metrics. Build automated ETL pipelines, design SQL analytical queries, and build interactive dashboards.', '["₹35,000 / month stipend", "Hybrid working flexibility (2 days office)", "Subsidized meals and tech allowance"]'::jsonb,
-    '#apply-kitewave', '["Python", "SQL", "Tableau"]'::jsonb,
-    '["Data Science", "Analytics"]'::jsonb, '{"years": [2, 3, 4], "branches": ["AI & Data Science", "Computer Science"], "minCgpa": 7.5, "mandatoryFlags": {"years": true, "branches": true, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Beginner"}'::jsonb,
-    '₹35,000 / month', 'curated_seed', 'approved'
+    'opp-isro-nrsc-2027', 'NRSC Student Projects & Internships', 'National Remote Sensing Centre (NRSC), ISRO',
+    'Internship', 'On-site', 'Hyderabad, Telangana, India',
+    0, NULL,
+    0, '2026-11-23'::date,
+    'Offline student academic projects (3–12 months) and internships (~45 days) at NRSC/ISRO. Applications with HOD/Principal request letter, CV, and marksheets should be emailed to student@nrsc.gov.in at least 30 days in advance.', '["Technical training and project mentorship in remote sensing and geo-informatics at NRSC, ISRO"]'::jsonb,
+    'https://www.nrsc.gov.in/nrscnew/Training_Student_Eligibility.php', '["GIS", "Remote Sensing", "Python", "Data Analysis"]'::jsonb,
+    '["Space Tech", "GIS", "Research"]'::jsonb, '{"years": [3, 4, 5], "yearsText": "BE/BTech (6th sem done for project; pursuing or within 6 mo for internship), MCA/ME/MTech/MSc (1st sem done), Final Yr BSc/Diploma, PhD", "branches": ["Computer Science", "Electronics & Communication", "Civil Engineering", "AI & Data Science", "Any Engineering"], "branchesText": "BE/BTech, MCA, ME/MTech, MSc, BSc, Diploma, PhD", "minCgpa": 6.32, "minCgpaText": "6.32 / 10 CGPA (or 60% minimum aggregate)", "eligibilitySummary": "Regular UG/PG/PhD students with minimum 60% or 6.32 CGPA on a 10-point scale; apply via email at least 30 days in advance.", "mandatoryFlags": {"years": false, "branches": false, "minCgpa": true, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Not specified', 'official_verified',
+    'https://www.nrsc.gov.in/nrscnew/Training_Student_Eligibility.php', 'approved'
 )
 ON CONFLICT (id) DO UPDATE SET
     title = EXCLUDED.title,
@@ -283,22 +731,25 @@ ON CONFLICT (id) DO UPDATE SET
     skills_required = EXCLUDED.skills_required,
     interests_tags = EXCLUDED.interests_tags,
     eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
 
 INSERT INTO public.opportunities (
     id, title, organization, type, mode, location,
     deadline_days_offset, deadline, posted_at_days_offset, posted_at,
     description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
 ) VALUES (
-    'opp-intern-frontend-react', 'Product Engineer Intern (React & Data Viz)', 'PulseMetric Labs',
-    'Internship', 'Remote', 'Bengaluru / Remote',
-    12, '2027-01-07'::date,
-    -3, '2026-12-23'::date,
-    'Design sleek, dynamic web dashboards that render complex time-series AI model benchmarks. Collaborate closely with designers and ML engineers.', '["₹40,000 / month stipend", "Modern Apple M-series developer setup provided", "Flexible asynchronous hours"]'::jsonb,
-    '#apply-pulsemetric', '["React", "Python", "TypeScript"]'::jsonb,
-    '["Open Source", "Product Engineering"]'::jsonb, '{"years": [2, 3, 4], "branches": ["Computer Science", "AI & Data Science"], "minCgpa": 7.0, "mandatoryFlags": {"years": true, "branches": true, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Beginner"}'::jsonb,
-    '₹40,000 / month', 'curated_seed', 'approved'
+    'opp-amazon-sde-intern-2027', 'SDE I Intern, Amazon University Talent Acquisition', 'Amazon India',
+    'Internship', 'On-site', 'Bengaluru / Hyderabad / Chennai / Pune / New Delhi, India',
+    0, NULL,
+    0, '2026-12-14'::date,
+    'In-person Software Development Engineer internship at Amazon India collaborating with experienced SDEs on distributed systems, data mining, automation, optimization, scalability, and AWS-backed services.', '["Matched with an Amazon manager and mentor on real-world software engineering projects"]'::jsonb,
+    'https://www.amazon.jobs/en/jobs/10627794/sde-i-intern-amazon-university-talent-acquisition', '["Python", "Java", "C++", "Data Structures", "Algorithms"]'::jsonb,
+    '["Software Engineering", "Distributed Systems", "Cloud"]'::jsonb, '{"years": [3, 4], "yearsText": "Bachelor''s or Master''s enrolled (Graduation Year 2028)", "branches": ["Computer Science", "AI & Data Science", "Information Technology"], "branchesText": "Computer Science, Computer Engineering, or related field", "minCgpa": null, "minCgpaText": "Not specified", "eligibilitySummary": "Currently enrolled in Bachelor''s or Master''s in CS, Computer Engineering, or related field (Year of Graduation 2028); knowledge of C/C++, Python, Java or Perl, OOP, OS, DSA.", "mandatoryFlags": {"years": false, "branches": true, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Not specified', 'official_verified',
+    'https://www.amazon.jobs/en/jobs/10627794/sde-i-intern-amazon-university-talent-acquisition', 'approved'
 )
 ON CONFLICT (id) DO UPDATE SET
     title = EXCLUDED.title,
@@ -316,22 +767,25 @@ ON CONFLICT (id) DO UPDATE SET
     skills_required = EXCLUDED.skills_required,
     interests_tags = EXCLUDED.interests_tags,
     eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
 
 INSERT INTO public.opportunities (
     id, title, organization, type, mode, location,
     deadline_days_offset, deadline, posted_at_days_offset, posted_at,
     description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
 ) VALUES (
-    'opp-competition-kaggle-track', 'Algorithmic Precision Challenge', 'DataScale Initiative',
-    'Competition', 'Remote', 'Virtual',
-    14, '2027-01-09'::date,
-    -4, '2026-12-22'::date,
-    'Tackle challenging tabular and multimodal datasets with severe class imbalances. Build robust ensembling methods and defend your model against unseen test splits.', '["₹3,50,000 cash prize", "Direct interview rounds with quantitative trading funds", "Special badge recognition on national portfolio"]'::jsonb,
-    '#apply-datascale', '["Python", "Machine Learning", "PyTorch"]'::jsonb,
-    '["Data Science", "AI"]'::jsonb, '{"years": [2, 3, 4], "branches": ["AI & Data Science", "Computer Science"], "minCgpa": 7.0, "mandatoryFlags": {"years": true, "branches": true, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India", "Global"], "experience": "Beginner"}'::jsonb,
-    '₹3,50,000 prizes', 'curated_seed', 'approved'
+    'opp-aws-dcsec-intern-2027', 'Data Center Security Intern, Data Center Security', 'Amazon Web Services (AWS) India',
+    'Internship', 'On-site', 'Mumbai, Maharashtra, India',
+    0, NULL,
+    0, '2026-12-14'::date,
+    'Data Center Operational Security Specialist Intern in AWS Data Center Engineering Operations (DCEO), working on access control and video surveillance software, facility security audits, incident response, and compliance reporting.', '["Operational security experience inside AWS Infrastructure Operations (DCEO)"]'::jsonb,
+    'https://www.amazon.jobs/en/jobs/10627610/data-center-security-intern-data-center-security', '["Security Operations", "Access Control", "Incident Response"]'::jsonb,
+    '["Cybersecurity", "Cloud", "Infrastructure"]'::jsonb, '{"years": [4], "yearsText": "Graduation Year 2027", "branches": ["Computer Science", "Information Technology", "Electronics & Communication", "Electrical Engineering"], "branchesText": "B.Tech/B.E. in CS, IT, and Circuital (Electrical/Electronics/Instrumentation) only", "minCgpa": 6.5, "minCgpaText": "6.5 CGPA and above (no active backlogs/arrears)", "eligibilitySummary": "Enrolled in an Indian university in B.Tech/B.E. (CS, IT, or Circuital), Graduation Year 2027, 6.5+ CGPA, no active backlogs/arrears.", "mandatoryFlags": {"years": true, "branches": true, "minCgpa": true, "skills": false, "location": true, "experience": false}, "countries": ["India"], "experience": "Not specified", "dateChecked": "2026-12-27"}'::jsonb,
+    'Not specified', 'official_verified',
+    'https://www.amazon.jobs/en/jobs/10627610/data-center-security-intern-data-center-security', 'approved'
 )
 ON CONFLICT (id) DO UPDATE SET
     title = EXCLUDED.title,
@@ -349,537 +803,8 @@ ON CONFLICT (id) DO UPDATE SET
     skills_required = EXCLUDED.skills_required,
     interests_tags = EXCLUDED.interests_tags,
     eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
 
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-scholarship-national-merit', 'National Tech Merit Fellowship', 'Ministry of Electronics & IT Partner Consortium',
-    'Scholarship', 'Remote', 'India',
-    15, '2027-01-10'::date,
-    -8, '2026-12-18'::date,
-    'Prestigious government-industry scholarship for high-performing engineering students working on sovereign AI solutions and critical digital infrastructure.', '["₹1,20,000 one-time financial aid", "Access to national supercomputing cluster compute allocations", "Annual summit pass"]'::jsonb,
-    '#apply-tech-merit', '["Python", "C++", "Parallel Computing"]'::jsonb,
-    '["Systems", "AI"]'::jsonb, '{"years": [3, 4], "branches": ["Computer Science", "Electronics & Communication"], "minCgpa": 8.5, "mandatoryFlags": {"years": true, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Intermediate"}'::jsonb,
-    '₹1,20,000 grant', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-intern-mlops-engineer', 'MLOps & Cloud Pipeline Intern', 'HyperGraph AI',
-    'Internship', 'On-site', 'Bengaluru, India',
-    18, '2027-01-13'::date,
-    -6, '2026-12-20'::date,
-    'Build automated continuous retraining workflows, model registry integrations, and monitor latency regressions in distributed inference clusters.', '["₹50,000 / month stipend", "Full health insurance cover during internship", "High-growth equity grant options for PPO"]'::jsonb,
-    '#apply-hypergraph', '["Python", "Docker", "Kubernetes"]'::jsonb,
-    '["DevOps", "AI"]'::jsonb, '{"years": [3, 4], "branches": ["Computer Science", "Information Technology"], "minCgpa": 8.0, "mandatoryFlags": {"years": true, "branches": false, "minCgpa": false, "skills": false, "location": true, "experience": false}, "countries": ["India"], "experience": "Intermediate"}'::jsonb,
-    '₹50,000 / month', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-hack-sustainable-city', 'Smart Cities & Green Grid Hackathon', 'CleanTech Urban Guild',
-    'Hackathon', 'Hybrid', 'Bengaluru, India',
-    20, '2027-01-15'::date,
-    -10, '2026-12-16'::date,
-    'Design IoT-enabled energy optimization models and intelligent routing systems that minimize urban carbon footprints.', '["₹4,00,000 in prototyping grants", "Incubation support at premier urban research park", "Corporate pilot project opportunity"]'::jsonb,
-    '#apply-cleantech', '["IoT Protocols", "C++", "Power Electronics"]'::jsonb,
-    '["Clean Energy", "Electrical"]'::jsonb, '{"years": [2, 3, 4], "branches": ["Electrical Engineering", "Energy Engineering"], "minCgpa": 6.8, "mandatoryFlags": {"years": false, "branches": true, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Beginner"}'::jsonb,
-    '₹4,00,000 prizes', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-research-nlp-indic', 'Indic NLP & Multilingual AI Research Grant', 'Linguistic Intelligence Institute',
-    'Research', 'Remote', 'Hyderabad / Remote',
-    22, '2027-01-17'::date,
-    -11, '2026-12-15'::date,
-    'Participate in tokenization and low-resource language corpus building for 22 scheduled Indian languages using open source transformers.', '["₹30,000 / month stipend", "Co-authorship on benchmark dataset papers", "Hugging Face compute sponsorship"]'::jsonb,
-    '#apply-indicnlp', '["Natural Language Processing", "Linguistics", "PyTorch"]'::jsonb,
-    '["Linguistics", "Research"]'::jsonb, '{"years": [3, 4], "branches": ["Computational Linguistics", "Computer Science"], "minCgpa": 7.8, "mandatoryFlags": {"years": true, "branches": false, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Intermediate"}'::jsonb,
-    '₹30,000 / month', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-fellowship-fintech-foundry', 'NextGen Fintech Engineering Fellowship', 'Equitas Venture Studio',
-    'Fellowship', 'Hybrid', 'Mumbai, India',
-    25, '2027-01-20'::date,
-    -15, '2026-12-11'::date,
-    'Intensive program combining financial protocol engineering, ledger security, and quantitative risk score pipelines.', '["₹60,000 / month stipend", "Direct exposure to fintech founders and venture partners", "Option for seed pre-commitment"]'::jsonb,
-    '#apply-fintech', '["Financial Modeling", "Solidity", "Rust"]'::jsonb,
-    '["Fintech", "Venture Capital"]'::jsonb, '{"years": [4, 5], "branches": ["Finance & Analytics", "Economics"], "minCgpa": 8.0, "mandatoryFlags": {"years": true, "branches": true, "minCgpa": true, "skills": false, "location": false, "experience": true}, "countries": ["India"], "experience": "Advanced"}'::jsonb,
-    '₹60,000 / month', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-intern-robotics-kinematics', 'Robotics Control & Simulation Intern', 'AeroMotion Dynamics',
-    'Internship', 'On-site', 'Pune, India',
-    27, '2027-01-22'::date,
-    -5, '2026-12-21'::date,
-    'Develop kinematic trajectories and inverse dynamics simulations in Gazebo/ROS for autonomous ground rovers.', '["₹38,000 / month stipend", "Hands-on hardware lab testbed access", "Relocation assistance to Pune"]'::jsonb,
-    '#apply-aeromotion', '["CAD", "MATLAB", "Robotics", "ROS"]'::jsonb,
-    '["Robotics", "Automotive"]'::jsonb, '{"years": [3, 4], "branches": ["Mechanical Engineering", "Mechatronics"], "minCgpa": 8.0, "mandatoryFlags": {"years": true, "branches": true, "minCgpa": true, "skills": true, "location": true, "experience": true}, "countries": ["India"], "experience": "Intermediate"}'::jsonb,
-    '₹38,000 / month', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-competition-formula-cad', 'National Formula Student Chassis Design Challenge', 'Automotive Engineers Council',
-    'Competition', 'Remote', 'Chennai / Virtual',
-    28, '2027-01-23'::date,
-    -9, '2026-12-17'::date,
-    'Design an ultralight tubular space-frame chassis optimizing torsional rigidity and crashworthiness under SAE regulations.', '["₹2,50,000 championship purse", "Free CAD/FEA enterprise licenses", "Industry jury evaluation from top OEM leaders"]'::jsonb,
-    '#apply-sae', '["CAD", "Finite Element Analysis", "Ansys"]'::jsonb,
-    '["Automotive", "Mechanical"]'::jsonb, '{"years": [2, 3, 4], "branches": ["Mechanical Engineering", "Automobile Engineering"], "minCgpa": 7.0, "mandatoryFlags": {"years": false, "branches": true, "minCgpa": false, "skills": true, "location": false, "experience": false}, "countries": ["India"], "experience": "Intermediate"}'::jsonb,
-    '₹2,50,000 prizes', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-intern-quant-analyst', 'Quantitative Trading Research Intern', 'Vanguard Alpha Capital',
-    'Internship', 'Hybrid', 'Mumbai, India',
-    30, '2027-01-25'::date,
-    -16, '2026-12-10'::date,
-    'Formulate statistical arbitrage strategies, backtest factor models across high-frequency tick records, and analyze execution slippage.', '["₹90,000 / month stipend", "Performance bonus potential", "Executive dining and luxury corporate housing"]'::jsonb,
-    '#apply-vanguard', '["Stochastic Calculus", "Financial Modeling", "C++"]'::jsonb,
-    '["Quantitative Research", "Fintech"]'::jsonb, '{"years": [3, 4, 5], "branches": ["Finance & Analytics", "Mathematics", "Economics"], "minCgpa": 8.5, "mandatoryFlags": {"years": true, "branches": true, "minCgpa": true, "skills": true, "location": false, "experience": true}, "countries": ["India"], "experience": "Advanced"}'::jsonb,
-    '₹90,000 / month', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-fellowship-eth-zurich', 'ETH Robotics Summer Research Exchange', 'ETH Zurich & Partner Labs',
-    'Fellowship', 'On-site', 'Zurich, Switzerland',
-    32, '2027-01-27'::date,
-    -22, '2026-12-04'::date,
-    'Spend 10 weeks in Zurich contributing to cutting-edge quadrotor control algorithms and biological locomotion systems.', '["CHF 4,000 comprehensive stipend", "Full international roundtrip flights", "Dormitory housing provided"]'::jsonb,
-    '#apply-eth', '["MATLAB", "Robotics", "ROS 2"]'::jsonb,
-    '["Robotics", "Research"]'::jsonb, '{"years": [3, 4], "branches": ["Mechanical Engineering", "Mechatronics"], "minCgpa": 8.5, "mandatoryFlags": {"years": true, "branches": true, "minCgpa": true, "skills": true, "location": true, "experience": true}, "countries": ["Global"], "experience": "Advanced"}'::jsonb,
-    'CHF 4,000 stipend', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-scholarship-merit-stem', 'Tata Trust Excellence in Engineering Grant', 'Tata Trust Education Initiative',
-    'Scholarship', 'Remote', 'India',
-    35, '2027-01-30'::date,
-    -28, '2026-11-28'::date,
-    'Recognizing meritorious engineering undergraduates showing academic rigor and dedication to solving societal grand challenges.', '["₹2,00,000 financial support", "Scholars annual symposium networking", "Leadership development workshops"]'::jsonb,
-    '#apply-tata', '["Social Innovation", "Impact Analysis"]'::jsonb,
-    '["Clean Energy", "Rural Tech"]'::jsonb, '{"years": [3, 4], "branches": ["Civil Engineering", "Environmental Engineering"], "minCgpa": 8.8, "mandatoryFlags": {"years": true, "branches": true, "minCgpa": true, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Intermediate"}'::jsonb,
-    '₹2,00,000 grant', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-intern-backend-go', 'High-Throughput Backend Intern (Go/Distributed)', 'StreamMesh Cloud',
-    'Internship', 'Remote', 'Hyderabad / Remote',
-    16, '2027-01-11'::date,
-    -2, '2026-12-24'::date,
-    'Design ultra-low latency gRPC microservices and Kafka partition consumers serving 100k requests/second.', '["₹42,000 / month stipend", "Comprehensive work-from-home setup reimbursement", "Mentorship from senior platform architects"]'::jsonb,
-    '#apply-streammesh', '["Go", "Distributed Systems", "Kafka"]'::jsonb,
-    '["Backend", "Cloud"]'::jsonb, '{"years": [3, 4], "branches": ["Computer Science", "Information Technology"], "minCgpa": 7.5, "mandatoryFlags": {"years": true, "branches": false, "minCgpa": false, "skills": true, "location": false, "experience": false}, "countries": ["India"], "experience": "Intermediate"}'::jsonb,
-    '₹42,000 / month', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-hack-singapore-fintech', 'Global Fintech Innovation Sprint', 'Singapore Monetary Authority Network',
-    'Hackathon', 'Hybrid', 'Singapore / Virtual',
-    40, '2027-02-04'::date,
-    -19, '2026-12-07'::date,
-    'International sprint building decentralized cross-border payment settlements and verifiable credential passports.', '["$30,000 total prize pool", "Singapore trip for top 3 teams", "Regulatory sandbox pilot test"]'::jsonb,
-    '#apply-sg-fintech', '["Solidity", "Rust", "Zero Knowledge Proofs"]'::jsonb,
-    '["Fintech", "Cryptocurrency"]'::jsonb, '{"years": [3, 4, 5], "branches": ["Finance & Analytics", "Economics"], "minCgpa": 7.5, "mandatoryFlags": {"years": true, "branches": false, "minCgpa": false, "skills": true, "location": false, "experience": false}, "countries": ["Global"], "experience": "Intermediate"}'::jsonb,
-    '$30,000 prizes', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-research-cyber-resilience', 'Trustworthy Systems & Zero-Day Defense Fellowship', 'National Cyber Defense Lab',
-    'Research', 'On-site', 'Delhi NCR, India',
-    42, '2027-02-06'::date,
-    -13, '2026-12-13'::date,
-    'Perform binary fuzzing, kernel sandboxing, and investigate memory safety vulnerabilities in critical infrastructure.', '["₹35,000 / month research honorarium", "Security clearance certification pathway", "Dedicated high-performance cluster access"]'::jsonb,
-    '#apply-cyberlab', '["C++", "Linux Kernel", "Reverse Engineering"]'::jsonb,
-    '["Cybersecurity", "Systems"]'::jsonb, '{"years": [3, 4], "branches": ["Information Technology", "Computer Science"], "minCgpa": 8.0, "mandatoryFlags": {"years": true, "branches": false, "minCgpa": true, "skills": true, "location": true, "experience": true}, "countries": ["India"], "experience": "Advanced"}'::jsonb,
-    '₹35,000 / month', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-competition-smart-mobility', 'Urban Transit Optimization Hack Sprint', 'Metro Transit Authority',
-    'Competition', 'Remote', 'Bengaluru / Virtual',
-    45, '2027-02-09'::date,
-    -17, '2026-12-09'::date,
-    'Optimize multi-modal bus and metro scheduling based on 10 million simulated commuter transit smartcard taps.', '["₹2,00,000 prize grant", "Implementation trial in Bengaluru commuter operations", "Public recognition certificate"]'::jsonb,
-    '#apply-transit', '["Operations Research", "Simulations", "GIS"]'::jsonb,
-    '["Transportation", "Civil"]'::jsonb, '{"years": [3, 4], "branches": ["Civil Engineering", "Urban Planning"], "minCgpa": 7.0, "mandatoryFlags": {"years": false, "branches": true, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Beginner"}'::jsonb,
-    '₹2,00,000 prizes', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-scholarship-first-gen', 'Pioneers First-Generation Engineering Award', 'Asha Educational Trust',
-    'Scholarship', 'Remote', 'India',
-    50, '2027-02-14'::date,
-    -30, '2026-11-26'::date,
-    'Financial scholarship and lifelong mentor network for students who are the first in their immediate family to attend university.', '["₹80,000 annual fee reimbursement", "Laptop grant for recipient", "English communication & confidence coaching"]'::jsonb,
-    '#apply-pioneers', '["Community Engagement"]'::jsonb,
-    '["Education", "Social Work"]'::jsonb, '{"years": [1, 2], "branches": ["Humanities", "Social Sciences"], "minCgpa": 6.5, "mandatoryFlags": {"years": false, "branches": true, "minCgpa": false, "skills": false, "location": false, "experience": false}, "countries": ["India"], "experience": "Beginner"}'::jsonb,
-    '₹80,000 grant', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
-INSERT INTO public.opportunities (
-    id, title, organization, type, mode, location,
-    deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-    description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
-) VALUES (
-    'opp-intern-cloud-sre', 'Site Reliability & Cloud Infrastructure Intern', 'CloudKnot Systems',
-    'Internship', 'Remote', 'Remote (India)',
-    55, '2027-02-19'::date,
-    -1, '2026-12-25'::date,
-    'Implement Terraform infrastructure-as-code modules and build automated Prometheus alerts for high-availability database clusters.', '["₹36,000 / month stipend", "AWS Solutions Architect certification sponsor", "Co-working space allowance"]'::jsonb,
-    '#apply-cloudknot', '["Terraform", "Prometheus", "AWS Cloud"]'::jsonb,
-    '["DevOps", "Cloud Architecture"]'::jsonb, '{"years": [3, 4], "branches": ["Information Technology", "Computer Science"], "minCgpa": 7.0, "mandatoryFlags": {"years": true, "branches": false, "minCgpa": false, "skills": true, "location": false, "experience": false}, "countries": ["India"], "experience": "Intermediate"}'::jsonb,
-    '₹36,000 / month', 'curated_seed', 'approved'
-)
-ON CONFLICT (id) DO UPDATE SET
-    title = EXCLUDED.title,
-    organization = EXCLUDED.organization,
-    type = EXCLUDED.type,
-    mode = EXCLUDED.mode,
-    location = EXCLUDED.location,
-    deadline_days_offset = EXCLUDED.deadline_days_offset,
-    deadline = EXCLUDED.deadline,
-    posted_at_days_offset = EXCLUDED.posted_at_days_offset,
-    posted_at = EXCLUDED.posted_at,
-    description = EXCLUDED.description,
-    benefits = EXCLUDED.benefits,
-    apply_url = EXCLUDED.apply_url,
-    skills_required = EXCLUDED.skills_required,
-    interests_tags = EXCLUDED.interests_tags,
-    eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
-
--- Seed initial saved item for demo student
-INSERT INTO public.saved_items (student_id, opportunity_id)
-VALUES ('demo-ananya', 'opp-flagship-aiml')
-ON CONFLICT (student_id, opportunity_id) DO NOTHING;
+-- Demo profiles stay inactive until explicitly selected by a visitor.

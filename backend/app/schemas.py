@@ -10,7 +10,7 @@ OpportunityType = Literal[
     "Fellowship",
 ]
 WorkMode = Literal["Remote", "On-site", "Hybrid"]
-ExperienceLevel = Literal["Beginner", "Intermediate", "Advanced", "Any"]
+ExperienceLevel = Literal["Beginner", "Intermediate", "Advanced", "Any", "Not specified"]
 CriterionStatus = Literal["met", "partial", "unmet"]
 MatchBand = Literal["Excellent Match", "Strong Match", "Good Match", "Low Match"]
 
@@ -26,11 +26,15 @@ class MandatoryFlags(BaseModel):
 
 class EligibilityRules(BaseModel):
     years: List[int] = Field(default_factory=list)
+    yearsText: Optional[str] = None
     branches: List[str] = Field(default_factory=list)
-    minCgpa: float = 0.0
+    branchesText: Optional[str] = None
+    minCgpa: Optional[float] = None
+    minCgpaText: Optional[str] = None
+    eligibilitySummary: Optional[str] = None
     mandatoryFlags: MandatoryFlags = Field(default_factory=MandatoryFlags)
     countries: List[str] = Field(default_factory=list)
-    experience: ExperienceLevel = "Any"
+    experience: ExperienceLevel = "Not specified"
 
 
 class Opportunity(BaseModel):
@@ -40,18 +44,18 @@ class Opportunity(BaseModel):
     type: OpportunityType
     mode: WorkMode
     location: str
-    deadlineDaysOffset: int
     deadline: Optional[str] = None
-    postedAtDaysOffset: int = 0
     postedAt: Optional[str] = None
+    dateChecked: Optional[str] = None
     description: str
     benefits: List[str] = Field(default_factory=list)
     applyUrl: str
+    officialUrl: Optional[str] = None
     skillsRequired: List[str] = Field(default_factory=list)
     interestsTags: List[str] = Field(default_factory=list)
     eligibility: EligibilityRules
     stipendOrPrize: Optional[str] = None
-    sourceName: Optional[str] = "curated_seed"
+    sourceName: Optional[str] = "official_verified"
     sourceUrl: Optional[str] = None
     approvalStatus: Optional[Literal["approved", "pending", "rejected"]] = "approved"
 

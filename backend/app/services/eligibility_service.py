@@ -45,8 +45,8 @@ def _matches_location(student: StudentProfile, opp: Opportunity) -> Tuple[bool, 
 def _matches_experience(
     student_level: str, required_level: str
 ) -> Tuple[bool, bool, str]:
-    if not required_level or required_level == "Any":
-        return True, False, "All experience levels welcome"
+    if not required_level or required_level in ("Any", "Not specified"):
+        return True, False, "Experience: Not specified (open to all levels)"
 
     levels = ["Beginner", "Intermediate", "Advanced"]
     s_idx = levels.index(student_level) if student_level in levels else 0
@@ -64,65 +64,83 @@ def evaluate_eligibility(
 ) -> dict:
     """
     Rule-based eligibility evaluator for year, branch, CGPA, skills (with NLP synonyms),
-    location, and experience. Returns structured criteria plus matching & missing details.
+    location, and experience. Missing ('Not specified') rules never count against eligibility.
     """
     criteria: List[Criterion] = []
     elig = opp.eligibility
     flags = elig.mandatoryFlags
 
     # 1. Academic Year
-    year_allowed = not elig.years or student.year in elig.years
-    year_mandatory = flags.years if flags.years is not None else True
-    years_str = ", ".join(str(y) for y in elig.years) if elig.years else "Any"
+    has_year_rule = bool(elig.years)
+    year_allowed = not has_year_rule or student.year in elig.years
+    year_mandatory = (flags.years if flags.years is not None else True) if has_year_rule else False
+    years_str = ", ".join(str(y) for y in elig.years) if has_year_rule else "Not specified"
     criteria.append(
         Criterion(
             id="crit-year",
             label=(
-                f"Year {student.year} student"
+                "Academic year: Not specified"
+                if not has_year_rule
+                else f"Year {student.year} student"
                 if year_allowed
                 else f"Year {student.year} (Requires Year {' or '.join(str(y) for y in elig.years)})"
             ),
             status="met" if year_allowed else "unmet",
             detail=(
-                f"Year {student.year} is eligible for this role"
-                if year_allowed
-                else f"Opportunity open only to year(s): {years_str}"
+                elig.yearsText
+                or (
+                    "No specific academic year restriction specified on the official page; not counted against eligibility."
+                    if not has_year_rule
+                    else f"Year {student.year} is eligible for this opportunity"
+                    if year_allowed
+                    else f"Opportunity open only to year(s): {years_str}"
+                )
             ),
             mandatory=year_mandatory,
             studentValue=f"Year {student.year}",
-            requiredValue=f"Year {years_str}" if elig.years else "Any Year",
+            requiredValue=elig.yearsText or (f"Year {years_str}" if has_year_rule else "Not specified"),
         )
     )
 
     # 2. Branch / Discipline
+    has_branch_rule = bool(elig.branches)
     branch_allowed = _matches_branch(student.branch, elig.branches)
-    branch_mandatory = flags.branches if flags.branches is not None else True
+    branch_mandatory = (flags.branches if flags.branches is not None else True) if has_branch_rule else False
     criteria.append(
         Criterion(
             id="crit-branch",
             label=(
-                f"{student.branch} student"
+                "Discipline / branch: Not specified"
+                if not has_branch_rule
+                else f"{student.branch} student"
                 if branch_allowed
-                else f"{student.branch} (Requires {elig.branches[0] if elig.branches else 'specific branch'})"
+                else f"{student.branch} (Requires {elig.branches[0]})"
             ),
             status="met" if branch_allowed else "unmet",
             detail=(
-                "Your branch matches the eligible disciplines"
-                if branch_allowed
-                else f"Requires: {', '.join(elig.branches)}"
+                elig.branchesText
+                or (
+                    "No branch restriction specified on the official page; not counted against eligibility."
+                    if not has_branch_rule
+                    else "Your branch matches the eligible disciplines"
+                    if branch_allowed
+                    else f"Requires: {', '.join(elig.branches)}"
+                )
             ),
             mandatory=branch_mandatory,
             studentValue=student.branch,
-            requiredValue=", ".join(elig.branches) if elig.branches else "Any discipline",
+            requiredValue=elig.branchesText or (", ".join(elig.branches) if has_branch_rule else "Not specified"),
         )
     )
 
-    # 3. CGPA / Academic Cutoff
-    min_cgpa = float(elig.minCgpa or 0.0)
+    # 3. CGPA / Academic Cutoff (Never penalize when Not specified)
+    raw_min_cgpa = elig.minCgpa
+    has_cgpa_rule = raw_min_cgpa is not None and float(raw_min_cgpa) > 0
+    min_cgpa = float(raw_min_cgpa) if has_cgpa_rule else 0.0
     student_cgpa_10 = _normalize_cgpa_to_10(student.cgpa, student.cgpaScale)
-    cgpa_mandatory = flags.minCgpa if flags.minCgpa is not None else False
+    cgpa_mandatory = (flags.minCgpa if flags.minCgpa is not None else False) if has_cgpa_rule else False
 
-    if student_cgpa_10 >= min_cgpa:
+    if not has_cgpa_rule or student_cgpa_10 >= min_cgpa:
         cgpa_status = "met"
     elif student_cgpa_10 >= min_cgpa - 0.6:
         cgpa_status = "partial"
@@ -133,23 +151,27 @@ def evaluate_eligibility(
         Criterion(
             id="crit-cgpa",
             label=(
-                f"CGPA {student_cgpa_10:.1f} meets requirement ({min_cgpa:.1f}+)"
+                "Minimum CGPA: Not specified"
+                if not has_cgpa_rule
+                else f"CGPA {student_cgpa_10:.1f} meets requirement ({elig.minCgpaText or f'{min_cgpa:.2f}+'})"
                 if cgpa_status == "met"
-                else f"Minimum CGPA: {min_cgpa:.1f}, Your CGPA: {student_cgpa_10:.1f}"
+                else f"Minimum CGPA: {elig.minCgpaText or f'{min_cgpa:.2f}'}, Your CGPA: {student_cgpa_10:.1f}"
             ),
             status=cgpa_status,  # type: ignore
             detail=(
-                f"Your CGPA of {student_cgpa_10:.1f} meets or exceeds {min_cgpa:.1f}"
+                "No minimum CGPA cutoff stated on the official page; not counted against eligibility."
+                if not has_cgpa_rule
+                else f"Your CGPA of {student_cgpa_10:.1f} meets or exceeds {elig.minCgpaText or f'{min_cgpa:.2f}'}"
                 if cgpa_status == "met"
                 else (
-                    f"Hard cutoff of {min_cgpa:.1f} required (Your CGPA: {student_cgpa_10:.1f})"
+                    f"Hard cutoff of {elig.minCgpaText or f'{min_cgpa:.2f}'} required (Your CGPA: {student_cgpa_10:.1f})"
                     if cgpa_mandatory
-                    else f"Minimum CGPA: {min_cgpa:.1f} preferred (Your CGPA: {student_cgpa_10:.1f} - flexible)"
+                    else f"Minimum requirement: {elig.minCgpaText or f'{min_cgpa:.2f}'} (Your CGPA: {student_cgpa_10:.1f})"
                 )
             ),
             mandatory=cgpa_mandatory,
             studentValue=f"{student_cgpa_10:.1f}",
-            requiredValue=f"{min_cgpa:.1f}+" if min_cgpa > 0 else "No cutoff",
+            requiredValue=elig.minCgpaText or (f"{min_cgpa:.2f}+" if has_cgpa_rule else "Not specified"),
         )
     )
 
@@ -163,7 +185,7 @@ def evaluate_eligibility(
         else 1.0
     )
     skills_mandatory = flags.skills if flags.skills is not None else False
-    if skill_coverage >= 0.7:
+    if not opp.skillsRequired or skill_coverage >= 0.7:
         skills_status = "met"
     elif skill_coverage >= 0.3:
         skills_status = "partial"
@@ -171,7 +193,9 @@ def evaluate_eligibility(
         skills_status = "unmet"
 
     skill_label = (
-        f"{' & '.join(matched_skills[:2])} skill{'s' if len(matched_skills) > 1 else ''} matched"
+        "Required skills: Not specified"
+        if not opp.skillsRequired
+        else f"{' & '.join(matched_skills[:2])} skill{'s' if len(matched_skills) > 1 else ''} matched"
         if matched_skills
         else "No required skills matched yet"
     )
@@ -181,12 +205,14 @@ def evaluate_eligibility(
             label=skill_label,
             status=skills_status,  # type: ignore
             detail=(
-                f"Matched {len(matched_skills)} of {len(opp.skillsRequired)} required skills "
+                "No specific technical skills listed on the official page; not counted against eligibility."
+                if not opp.skillsRequired
+                else f"Matched {len(matched_skills)} of {len(opp.skillsRequired)} listed skills "
                 f"({', '.join(matched_skills) if matched_skills else 'none'})"
             ),
             mandatory=skills_mandatory,
             studentValue=", ".join(matched_skills) if matched_skills else "None",
-            requiredValue=", ".join(opp.skillsRequired) if opp.skillsRequired else "None",
+            requiredValue=", ".join(opp.skillsRequired) if opp.skillsRequired else "Not specified",
         )
     )
 
@@ -214,20 +240,25 @@ def evaluate_eligibility(
     )
 
     # 6. Experience Level
+    has_exp_rule = bool(elig.experience and elig.experience not in ("Any", "Not specified"))
     exp_fits, exp_partial, exp_label = _matches_experience(
         student.experienceLevel, elig.experience
     )
-    exp_mandatory = flags.experience if flags.experience is not None else False
+    exp_mandatory = (flags.experience if flags.experience is not None else False) if has_exp_rule else False
     exp_status = "met" if exp_fits else ("partial" if exp_partial else "unmet")
     criteria.append(
         Criterion(
             id="crit-experience",
             label=exp_label,
             status=exp_status,  # type: ignore
-            detail=f"Opportunity calls for {elig.experience} level; you indicated {student.experienceLevel}",
+            detail=(
+                "No minimum experience level specified on the official page; not counted against eligibility."
+                if not has_exp_rule
+                else f"Opportunity calls for {elig.experience} level; you indicated {student.experienceLevel}"
+            ),
             mandatory=exp_mandatory,
             studentValue=student.experienceLevel,
-            requiredValue=elig.experience,
+            requiredValue=elig.experience if has_exp_rule else "Not specified",
         )
     )
 
@@ -236,7 +267,8 @@ def evaluate_eligibility(
     mandatory_failed = any(c.mandatory and c.status == "unmet" for c in criteria)
     failing_criteria = [c for c in criteria if c.status != "met"]
     has_only_non_mandatory_cgpa_fail = (
-        len(failing_criteria) == 1
+        has_cgpa_rule
+        and len(failing_criteria) == 1
         and failing_criteria[0].id == "crit-cgpa"
         and not failing_criteria[0].mandatory
     )
@@ -250,6 +282,7 @@ def evaluate_eligibility(
         "isLikelyIneligible": mandatory_failed,
         "hasOnlyNonMandatoryCgpaFail": has_only_non_mandatory_cgpa_fail,
         "minCgpa": min_cgpa,
+        "hasCgpaRule": has_cgpa_rule,
         "studentCgpa10": student_cgpa_10,
         "cgpaStatus": cgpa_status,
         "locFits": loc_fits,

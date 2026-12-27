@@ -34,16 +34,63 @@ export const USE_MOCK =
     ? import.meta.env.VITE_USE_MOCK === 'true' || import.meta.env.VITE_USE_MOCK === true
     : true;
 
+export const STORAGE_KEY_PROFILE_ID = 'prerana_profile_id';
+
+const LEGACY_DEMO_KEYS = [
+  'prerana_student_profile',
+  'prerana_saved_ids',
+  'prerana_applied_ids',
+  'prerana_notifications',
+];
+
+function generateProfileId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `stu-${crypto.randomUUID()}`;
+  }
+  return `stu-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function clearLegacyDemoStorage(): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  LEGACY_DEMO_KEYS.forEach((k) => window.localStorage.removeItem(k));
+}
+
+export function getOrCreateBrowserProfileId(): string {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return 'stu-ssr';
+  }
+  let existing = window.localStorage.getItem(STORAGE_KEY_PROFILE_ID);
+  if (!existing || !existing.trim()) {
+    // Clear any pre-existing un-scoped demo data from older builds
+    clearLegacyDemoStorage();
+    existing = generateProfileId();
+    window.localStorage.setItem(STORAGE_KEY_PROFILE_ID, existing);
+  }
+  return existing;
+}
+
+export function resetBrowserProfileId(): string {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return 'stu-ssr';
+  }
+  clearLegacyDemoStorage();
+  const nextId = generateProfileId();
+  window.localStorage.setItem(STORAGE_KEY_PROFILE_ID, nextId);
+  return nextId;
+}
+
 export async function apiClient<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
+  const profileId = getOrCreateBrowserProfileId();
   const response = await fetch(url, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
+      'X-Profile-Id': profileId,
       ...options.headers,
     },
   });

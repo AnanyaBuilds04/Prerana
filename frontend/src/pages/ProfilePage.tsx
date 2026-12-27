@@ -87,7 +87,7 @@ export const ProfilePage: React.FC = () => {
               type="button"
               onClick={() => loadDemoUser('demo-ananya')}
               className={`px-3 py-1.5 rounded-lg border font-medium ${
-                profile.id === 'demo-ananya'
+                profile.id === 'demo-ananya' || profile.name === 'Ananya Rao'
                   ? 'bg-warm-brown text-white border-warm-brown'
                   : 'bg-surface text-deep-brown border-sand hover:bg-beige/40'
               }`}
@@ -98,7 +98,7 @@ export const ProfilePage: React.FC = () => {
               type="button"
               onClick={() => loadDemoUser('alternate-rohan')}
               className={`px-3 py-1.5 rounded-lg border font-medium ${
-                profile.id === 'alternate-rohan'
+                profile.id === 'alternate-rohan' || profile.name === 'Rohan Sharma'
                   ? 'bg-warm-brown text-white border-warm-brown'
                   : 'bg-surface text-deep-brown border-sand hover:bg-beige/40'
               }`}
@@ -109,7 +109,7 @@ export const ProfilePage: React.FC = () => {
               type="button"
               onClick={() => loadDemoUser('alternate-priya')}
               className={`px-3 py-1.5 rounded-lg border font-medium ${
-                profile.id === 'alternate-priya'
+                profile.id === 'alternate-priya' || profile.name === 'Priya Sundaram'
                   ? 'bg-warm-brown text-white border-warm-brown'
                   : 'bg-surface text-deep-brown border-sand hover:bg-beige/40'
               }`}

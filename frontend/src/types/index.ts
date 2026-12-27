@@ -8,12 +8,16 @@ export type OpportunityType =
 
 export type WorkMode = 'Remote' | 'On-site' | 'Hybrid';
 
-export type ExperienceLevel = 'Beginner' | 'Intermediate' | 'Advanced' | 'Any';
+export type ExperienceLevel = 'Beginner' | 'Intermediate' | 'Advanced' | 'Any' | 'Not specified';
 
 export interface EligibilityRules {
-  years: number[]; // e.g. [1, 2, 3]
-  branches: string[]; // e.g. ["Computer Science", "AI & Data Science", "Information Technology", "Any Engineering"]
-  minCgpa: number; // e.g. 7.5 or 8.0
+  years: number[]; // e.g. [1, 2, 3], empty = Not specified
+  yearsText?: string;
+  branches: string[]; // e.g. ["Computer Science", "AI & Data Science"], empty = Not specified
+  branchesText?: string;
+  minCgpa?: number | null; // e.g. 6.5, null/0 = Not specified
+  minCgpaText?: string;
+  eligibilitySummary?: string;
   mandatoryFlags: {
     years?: boolean;
     branches?: boolean;
@@ -33,13 +37,13 @@ export interface Opportunity {
   type: OpportunityType;
   mode: WorkMode;
   location: string;
-  deadlineDaysOffset: number; // e.g. 2, 5, 14
-  deadline?: string; // computed date string e.g. "2026-10-06"
-  postedAtDaysOffset: number;
-  postedAt?: string;
+  deadline?: string | null; // real ISO date "2027-01-15" or "Not specified"
+  postedAt?: string | null;
+  dateChecked?: string | null; // ISO date when official page was checked e.g. "2026-12-27"
   description: string;
   benefits: string[];
   applyUrl: string;
+  officialUrl?: string;
   skillsRequired: string[];
   interestsTags: string[];
   eligibility: EligibilityRules;

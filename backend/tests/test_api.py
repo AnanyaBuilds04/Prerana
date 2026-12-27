@@ -17,12 +17,22 @@ from app.services.nlp_service import canonicalize_terms_for_ml, terms_match  # n
 @pytest.fixture(scope="module")
 def client(tmp_path_factory):
     test_db = tmp_path_factory.mktemp("data") / "test_prerna.db"
+    from app.config import settings
     from app.database import db
+
+    orig_url = settings.SUPABASE_URL
+    orig_key = settings.SUPABASE_SERVICE_ROLE_KEY
+    settings.SUPABASE_URL = "https://your-project-ref.supabase.co"
+    settings.SUPABASE_SERVICE_ROLE_KEY = "your-supabase-service-role-key"
     db.sqlite_path = test_db
     db.backend_mode = "local_sqlite"
     db.supabase = None
-    with TestClient(app) as c:
-        yield c
+    try:
+        with TestClient(app) as c:
+            yield c
+    finally:
+        settings.SUPABASE_URL = orig_url
+        settings.SUPABASE_SERVICE_ROLE_KEY = orig_key
 
 
 def test_health_and_ml_loaded(client: TestClient):
@@ -72,43 +82,84 @@ def test_nlp_related_terms_matching():
     )
 
 
+def test_new_visitor_has_no_profile_and_browsers_are_isolated(client: TestClient):
+    # Without profile ID or with a brand-new browser profile ID, /me must be null
+    assert client.get("/api/students/me").json() is None
+    browser_a = {"X-Profile-Id": "browser-test-a"}
+    browser_b = {"X-Profile-Id": "browser-test-b"}
+    assert client.get("/api/students/me", headers=browser_a).json() is None
+    assert client.get("/api/saved", headers=browser_a).json() == []
+    assert client.get("/api/applications", headers=browser_a).json() == []
+
+    # Browser A clicks "Try Demo Profile"
+    demo_res = client.post("/api/students/demo/demo-ananya", headers=browser_a)
+    assert demo_res.status_code == 200
+    assert demo_res.json()["id"] == "browser-test-a"
+    client.post("/api/saved/opp-jncasr-srfp-2027", headers=browser_a)
+
+    # Browser B must still have NO profile and NO saved items
+    assert client.get("/api/students/me", headers=browser_b).json() is None
+    assert client.get("/api/saved", headers=browser_b).json() == []
+
+    # Browser B creates its own custom profile
+    custom_b = dict(demo_res.json())
+    custom_b["id"] = "browser-test-b"
+    custom_b["name"] = "Browser B Student"
+    put_b = client.put("/api/students/me", json=custom_b, headers=browser_b)
+    assert put_b.status_code == 200
+    assert put_b.json()["id"] == "browser-test-b"
+
+    # Browser A still sees Ananya Rao and its saved item; Browser B sees Browser B Student and empty saved
+    assert client.get("/api/students/me", headers=browser_a).json()["name"] == "Ananya Rao"
+    assert client.get("/api/saved", headers=browser_a).json() == ["opp-jncasr-srfp-2027"]
+    assert client.get("/api/students/me", headers=browser_b).json()["name"] == "Browser B Student"
+    assert client.get("/api/saved", headers=browser_b).json() == []
+
+    # Resetting Browser A clears Browser A only
+    client.post("/api/students/reset", headers=browser_a)
+    assert client.get("/api/students/me", headers=browser_a).json() is None
+    assert client.get("/api/saved", headers=browser_a).json() == []
+    assert client.get("/api/students/me", headers=browser_b).json()["name"] == "Browser B Student"
+
+
 def test_student_lifecycle_and_email_field(client: TestClient):
-    res = client.post("/api/students/demo/demo-ananya")
+    headers = {"X-Profile-Id": "browser-lifecycle"}
+    res = client.post("/api/students/demo/demo-ananya", headers=headers)
     assert res.status_code == 200
     student = res.json()
-    assert student["id"] == "demo-ananya"
-    assert student["email"]
+    assert student["id"] == "browser-lifecycle"
 
     # Update email & skill with abbreviation "ML"
     updated = dict(student)
     updated["email"] = "student.test@example.edu"
     updated["skills"] = ["Python", "ML", "SQL", "React"]
-    put_res = client.put("/api/students/me", json=updated)
+    put_res = client.put("/api/students/me", json=updated, headers=headers)
     assert put_res.status_code == 200
     assert put_res.json()["email"] == "student.test@example.edu"
 
-    me_res = client.get("/api/students/me")
+    me_res = client.get("/api/students/me", headers=headers)
     assert me_res.status_code == 200
     assert me_res.json()["email"] == "student.test@example.edu"
 
 
 def test_ml_probability_score_and_eligibility_rules(client: TestClient):
-    client.post("/api/students/demo/demo-ananya")
+    headers = {"X-Profile-Id": "browser-ml-test"}
+    client.post("/api/students/demo/demo-ananya", headers=headers)
 
     # Check matches endpoint
-    res = client.get("/api/matches")
+    res = client.get("/api/matches", headers=headers)
     assert res.status_code == 200
     matches = res.json()
-    assert len(matches) >= 24
+    assert len(matches) >= 20
 
-    flagship = next(m for m in matches if m["opportunityId"] == "opp-flagship-aiml")
-    assert flagship["mlProbability"] is not None
-    assert flagship["score"] == round(flagship["mlProbability"] * 100)
-    assert "Python" in flagship["matchedSkills"]
-    assert "Machine Learning" in flagship["matchedSkills"]
+    srfp = next(m for m in matches if m["opportunityId"] == "opp-jncasr-srfp-2027")
+    assert srfp["mlProbability"] is not None
+    assert srfp["score"] == round(srfp["mlProbability"] * 100)
+    assert "Python" in srfp["matchedSkills"]
+    assert "Machine Learning" in srfp["matchedSkills"]
 
     # Check criteria breakdown covers year, branch, cgpa, skills, location, experience
-    crit_ids = {c["id"] for c in flagship["criteria"]}
+    crit_ids = {c["id"] for c in srfp["criteria"]}
     assert crit_ids == {
         "crit-year",
         "crit-branch",
@@ -117,50 +168,91 @@ def test_ml_probability_score_and_eligibility_rules(client: TestClient):
         "crit-location",
         "crit-experience",
     }
-    assert flagship["hasOnlyNonMandatoryCgpaFail"] is True
-    assert flagship["isLikelyIneligible"] is False
+    assert srfp["isLikelyIneligible"] is False
+
+    # Missing CGPA ("Not specified") on Amgen Scholars must NOT count against eligibility
+    amgen = next(m for m in matches if m["opportunityId"] == "opp-iiith-amgen-2027")
+    cgpa_crit = next(c for c in amgen["criteria"] if c["id"] == "crit-cgpa")
+    assert cgpa_crit["status"] == "met"
+    assert cgpa_crit["mandatory"] is False
+    assert "Not specified" in cgpa_crit["label"]
 
     # Single match endpoint
-    single = client.get("/api/matches/opp-flagship-aiml")
+    single = client.get("/api/matches/opp-jncasr-srfp-2027", headers=headers)
     assert single.status_code == 200
-    assert single.json()["score"] == flagship["score"]
+    assert single.json()["score"] == srfp["score"]
 
 
-def test_opportunities_filters_and_nlp_skill_query(client: TestClient):
-    client.post("/api/students/demo/demo-ananya")
-    res = client.get("/api/opportunities?skills=ML&type=Internship&deadline_within=7")
+def test_opportunities_filters_real_dates_and_expired_hidden(client: TestClient):
+    headers = {"X-Profile-Id": "browser-opp-filter"}
+    client.post("/api/students/demo/demo-ananya", headers=headers)
+    res = client.get(
+        "/api/opportunities?skills=ML&type=Research",
+        headers=headers,
+    )
     assert res.status_code == 200
     opps = res.json()
-    assert any(o["id"] == "opp-flagship-aiml" for o in opps)
+    assert any(o["id"] == "opp-jncasr-srfp-2027" for o in opps)
+    for o in opps:
+        assert "deadlineDaysOffset" not in o
+        assert o["officialUrl"].startswith("https://")
+        assert o["dateChecked"] == "2026-12-27"
 
-    detail = client.get("/api/opportunities/opp-flagship-aiml")
+    detail = client.get("/api/opportunities/opp-jncasr-srfp-2027")
     assert detail.status_code == 200
-    assert detail.json()["title"] == "AI/ML Summer Internship"
+    assert detail.json()["deadline"] == "2027-01-15"
+
+    # Insert an expired opportunity directly into SQLite and ensure it is hidden
+    from app.database import db
+    with db._get_sqlite_conn() as conn:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO opportunities (
+                id, title, organization, type, mode, location,
+                deadline, posted_at, date_checked, description, benefits,
+                apply_url, official_url, skills_required, interests_tags,
+                eligibility, stipend_or_prize, source_name, source_url, approval_status
+            ) VALUES (
+                'opp-expired-test', 'Expired Test Opp', 'Test Org', 'Internship', 'Remote', 'India',
+                '2025-01-01', '2024-12-01', '2026-12-27', 'Expired test', '[]',
+                'https://example.com', 'https://example.com', '["Python"]', '["AI"]',
+                '{}', 'Not specified', 'official_verified', 'https://example.com', 'approved'
+            )
+            """
+        )
+        conn.commit()
+    all_ids = {o["id"] for o in client.get("/api/opportunities").json()}
+    assert "opp-expired-test" not in all_ids
+    assert client.get("/api/opportunities/opp-expired-test").status_code == 404
 
 
 def test_saved_applications_and_notifications(client: TestClient):
-    client.post("/api/students/demo/demo-ananya")
+    headers = {"X-Profile-Id": "browser-saved-test"}
+    client.post("/api/students/demo/demo-ananya", headers=headers)
 
-    saved = client.post("/api/saved/opp-hack-buildai")
+    saved = client.post("/api/saved/opp-aicte-pragati-2026", headers=headers)
     assert saved.status_code == 200
-    assert "opp-hack-buildai" in saved.json()
+    assert "opp-aicte-pragati-2026" in saved.json()
 
-    applied = client.post("/api/applications/opp-hack-buildai")
+    applied = client.post("/api/applications/opp-aicte-pragati-2026", headers=headers)
     assert applied.status_code == 200
-    assert "opp-hack-buildai" in applied.json()
+    assert "opp-aicte-pragati-2026" in applied.json()
 
-    notifs = client.get("/api/notifications")
+    notifs = client.get("/api/notifications", headers=headers)
     assert notifs.status_code == 200
     assert any(n["type"] == "deadline" for n in notifs.json())
 
-    unsaved = client.delete("/api/saved/opp-hack-buildai")
+    unsaved = client.delete("/api/saved/opp-aicte-pragati-2026", headers=headers)
     assert unsaved.status_code == 200
-    assert "opp-hack-buildai" not in unsaved.json()
+    assert "opp-aicte-pragati-2026" not in unsaved.json()
 
 
 def test_daily_reminders_deduplication(client: TestClient):
-    client.post("/api/students/demo/demo-ananya")
-    client.post("/api/saved/opp-flagship-aiml")
+    headers = {"X-Profile-Id": "browser-reminder-test"}
+    demo = client.post("/api/students/demo/demo-ananya", headers=headers).json()
+    demo["email"] = "real.student@gmail.com"
+    client.put("/api/students/me", json=demo, headers=headers)
+    client.post("/api/saved/opp-aicte-pragati-2026", headers=headers)
 
     first = client.post("/api/reminders/send-daily")
     assert first.status_code == 200
@@ -241,7 +333,7 @@ def test_spa_serving_and_api_404(client: TestClient, tmp_path: Path, monkeypatch
     monkeypatch.setattr(main_module, "FRONTEND_INDEX_FILE", index_file)
 
     # Root and nested React Router paths return index.html
-    for spa_path in ["/", "/dashboard", "/opportunities/opp-flagship-aiml", "/saved"]:
+    for spa_path in ["/", "/dashboard", "/opportunities/opp-jncasr-srfp-2027", "/saved"]:
         res = client.get(spa_path)
         assert res.status_code == 200
         assert "text/html" in res.headers["content-type"]

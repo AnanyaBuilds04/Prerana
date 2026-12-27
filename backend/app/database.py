@@ -3,6 +3,7 @@ import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from uuid import uuid4
 
 from app.config import PROJECT_ROOT, settings
 from app.schemas import Opportunity, StudentProfile
@@ -21,23 +22,34 @@ DEFAULT_DEMO_EMAILS = {
 }
 
 
-def compute_dates_from_offsets(
-    deadline_days_offset: int, posted_at_days_offset: int
-) -> tuple[str, str]:
-    today = date.today()
-    deadline = (today + timedelta(days=deadline_days_offset)).isoformat()
-    posted_at = (today + timedelta(days=posted_at_days_offset)).isoformat()
-    return deadline, posted_at
-
-
-def compute_offset_from_deadline(deadline_str: Optional[str], fallback_offset: int) -> int:
+def get_days_until_deadline(deadline_str: Optional[str]) -> Optional[int]:
     if not deadline_str:
-        return fallback_offset
+        return None
+    cleaned = str(deadline_str).strip()
+    if not cleaned or cleaned.lower() == "not specified":
+        return None
     try:
-        d = date.fromisoformat(str(deadline_str)[:10])
+        d = date.fromisoformat(cleaned[:10])
         return (d - date.today()).days
     except ValueError:
-        return fallback_offset
+        return None
+
+
+def is_opportunity_expired(deadline_str: Optional[str]) -> bool:
+    days = get_days_until_deadline(deadline_str)
+    return days is not None and days < 0
+
+
+def normalize_deadline_for_db(deadline_str: Optional[str]) -> Optional[str]:
+    if not deadline_str:
+        return None
+    cleaned = str(deadline_str).strip()
+    if not cleaned or cleaned.lower() == "not specified":
+        return None
+    try:
+        return date.fromisoformat(cleaned[:10]).isoformat()
+    except ValueError:
+        return None
 
 
 def _load_seed_json() -> tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -82,19 +94,18 @@ def _row_to_opportunity(row: Dict[str, Any]) -> Opportunity:
             return json.loads(val)
         return val if val is not None else default
 
-    source_name = row.get("source_name") or "curated_seed"
-    raw_offset = int(row.get("deadline_days_offset", 14))
-    posted_offset = int(row.get("posted_at_days_offset", 0))
-
-    # For seeded opportunities, keep live offsets relative to today like the original app;
-    # for externally collected opportunities with a real fixed deadline date, compute dynamic offset.
-    if source_name == "curated_seed" or not row.get("deadline"):
-        deadline_str, posted_str = compute_dates_from_offsets(raw_offset, posted_offset)
-        days_offset = raw_offset
+    source_name = row.get("source_name") or "official_verified"
+    elig_dict = parse_json(row.get("eligibility"), {})
+    raw_deadline = row.get("deadline")
+    if raw_deadline and str(raw_deadline).strip().lower() != "not specified":
+        deadline_str = str(raw_deadline)[:10]
     else:
-        deadline_str = str(row["deadline"])[:10]
-        days_offset = compute_offset_from_deadline(deadline_str, raw_offset)
-        posted_str = str(row.get("posted_at") or date.today().isoformat())[:10]
+        deadline_str = "Not specified"
+
+    date_checked_raw = row.get("date_checked") or elig_dict.get("dateChecked")
+    date_checked = str(date_checked_raw)[:10] if date_checked_raw else date.today().isoformat()
+    posted_str = str(row["posted_at"])[:10] if row.get("posted_at") else date_checked
+    official_url = row.get("official_url") or row.get("source_url") or row.get("apply_url")
 
     return Opportunity(
         id=row["id"],
@@ -103,19 +114,19 @@ def _row_to_opportunity(row: Dict[str, Any]) -> Opportunity:
         type=row["type"],
         mode=row["mode"],
         location=row["location"],
-        deadlineDaysOffset=days_offset,
         deadline=deadline_str,
-        postedAtDaysOffset=posted_offset,
         postedAt=posted_str,
+        dateChecked=date_checked,
         description=row["description"],
         benefits=parse_json(row.get("benefits"), []),
-        applyUrl=row["apply_url"],
+        applyUrl=official_url,
+        officialUrl=official_url,
         skillsRequired=parse_json(row.get("skills_required"), []),
         interestsTags=parse_json(row.get("interests_tags"), []),
-        eligibility=parse_json(row.get("eligibility"), {}),
-        stipendOrPrize=row.get("stipend_or_prize"),
+        eligibility=elig_dict,
+        stipendOrPrize=row.get("stipend_or_prize") or "Not specified",
         sourceName=source_name,
-        sourceUrl=row.get("source_url"),
+        sourceUrl=row.get("source_url") or official_url,
         approvalStatus=row.get("approval_status", "approved"),
     )
 
@@ -192,18 +203,20 @@ class DatabaseRepository:
                     type TEXT NOT NULL,
                     mode TEXT NOT NULL,
                     location TEXT NOT NULL,
-                    deadline_days_offset INTEGER NOT NULL DEFAULT 14,
+                    deadline_days_offset INTEGER NOT NULL DEFAULT 0,
                     deadline TEXT,
                     posted_at_days_offset INTEGER NOT NULL DEFAULT 0,
                     posted_at TEXT,
+                    date_checked TEXT,
                     description TEXT NOT NULL,
                     benefits TEXT NOT NULL DEFAULT '[]',
                     apply_url TEXT NOT NULL,
+                    official_url TEXT,
                     skills_required TEXT NOT NULL DEFAULT '[]',
                     interests_tags TEXT NOT NULL DEFAULT '[]',
                     eligibility TEXT NOT NULL DEFAULT '{}',
                     stipend_or_prize TEXT,
-                    source_name TEXT NOT NULL DEFAULT 'curated_seed',
+                    source_name TEXT NOT NULL DEFAULT 'official_verified',
                     source_url TEXT,
                     external_id TEXT,
                     approval_status TEXT NOT NULL DEFAULT 'approved',
@@ -244,6 +257,13 @@ class DatabaseRepository:
                 );
                 """
             )
+            existing_cols = {
+                r[1] for r in conn.execute("PRAGMA table_info(opportunities)").fetchall()
+            }
+            if "date_checked" not in existing_cols:
+                conn.execute("ALTER TABLE opportunities ADD COLUMN date_checked TEXT")
+            if "official_url" not in existing_cols:
+                conn.execute("ALTER TABLE opportunities ADD COLUMN official_url TEXT")
 
     def _ensure_seeded_sqlite(self) -> None:
         with self._get_sqlite_conn() as conn:
@@ -255,14 +275,13 @@ class DatabaseRepository:
             students, opps = _load_seed_json()
 
             for idx, s in enumerate(students):
-                is_default = s["id"] == "demo-ananya" or (idx == 0 and student_count == 0)
                 conn.execute(
                     """
                     INSERT OR IGNORE INTO students (
                         id, name, email, branch, degree, year, cgpa, cgpa_scale,
                         location, open_to_remote, skills, interests, career_goal,
                         preferred_types, experience_level, is_current, is_demo
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1)
                     """,
                     (
                         s["id"],
@@ -280,23 +299,25 @@ class DatabaseRepository:
                         s.get("careerGoal", ""),
                         json.dumps(s.get("preferredTypes", [])),
                         s.get("experienceLevel", "Beginner"),
-                        1 if is_default else 0,
-                        1,
                     ),
                 )
 
             for o in opps:
-                deadline_str, posted_str = compute_dates_from_offsets(
-                    o["deadlineDaysOffset"], o.get("postedAtDaysOffset", 0)
-                )
+                deadline_db = normalize_deadline_for_db(o.get("deadline"))
+                date_checked = o.get("dateChecked") or date.today().isoformat()
+                posted_str = o.get("postedAt") or date_checked
+                official_url = o.get("officialUrl") or o["applyUrl"]
+                elig = dict(o.get("eligibility", {}))
+                elig["dateChecked"] = date_checked
                 conn.execute(
                     """
                     INSERT OR IGNORE INTO opportunities (
                         id, title, organization, type, mode, location,
                         deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-                        description, benefits, apply_url, skills_required, interests_tags,
-                        eligibility, stipend_or_prize, source_name, source_url, approval_status
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        date_checked, description, benefits, apply_url, official_url,
+                        skills_required, interests_tags, eligibility, stipend_or_prize,
+                        source_name, source_url, approval_status
+                    ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         o["id"],
@@ -305,31 +326,25 @@ class DatabaseRepository:
                         o["type"],
                         o["mode"],
                         o["location"],
-                        o["deadlineDaysOffset"],
-                        deadline_str,
-                        o.get("postedAtDaysOffset", 0),
+                        deadline_db,
                         posted_str,
+                        date_checked,
                         o["description"],
                         json.dumps(o.get("benefits", [])),
-                        o["applyUrl"],
+                        official_url,
+                        official_url,
                         json.dumps(o.get("skillsRequired", [])),
                         json.dumps(o.get("interestsTags", [])),
-                        json.dumps(o.get("eligibility", {})),
-                        o.get("stipendOrPrize"),
-                        "curated_seed",
-                        None,
+                        json.dumps(elig),
+                        o.get("stipendOrPrize") or "Not specified",
+                        o.get("sourceName") or "official_verified",
+                        official_url,
                         "approved",
                     ),
                 )
 
-            # Default flagship saved item for demo student
-            conn.execute(
-                """
-                INSERT OR IGNORE INTO saved_items (student_id, opportunity_id)
-                VALUES (?, ?)
-                """,
-                ("demo-ananya", "opp-flagship-aiml"),
-            )
+            # Note: Demo students are kept as templates (is_current=0) and are
+            # only cloned into a visitor's browser profile ID on explicit demo click.
 
     def _ensure_seeded_supabase(self) -> None:
         if not self.supabase:
@@ -343,7 +358,6 @@ class DatabaseRepository:
         if not res_studs.data:
             student_rows = []
             for idx, s in enumerate(students):
-                is_default = s["id"] == "demo-ananya" or idx == 0
                 student_rows.append(
                     {
                         "id": s["id"],
@@ -361,7 +375,7 @@ class DatabaseRepository:
                         "career_goal": s.get("careerGoal", ""),
                         "preferred_types": s.get("preferredTypes", []),
                         "experience_level": s.get("experienceLevel", "Beginner"),
-                        "is_current": is_default,
+                        "is_current": False,
                         "is_demo": True,
                     }
                 )
@@ -370,9 +384,12 @@ class DatabaseRepository:
         if not res_opps.data:
             opp_rows = []
             for o in opps:
-                deadline_str, posted_str = compute_dates_from_offsets(
-                    o["deadlineDaysOffset"], o.get("postedAtDaysOffset", 0)
-                )
+                deadline_db = normalize_deadline_for_db(o.get("deadline"))
+                date_checked = o.get("dateChecked") or date.today().isoformat()
+                posted_str = o.get("postedAt") or date_checked
+                official_url = o.get("officialUrl") or o["applyUrl"]
+                elig = dict(o.get("eligibility", {}))
+                elig["dateChecked"] = date_checked
                 opp_rows.append(
                     {
                         "id": o["id"],
@@ -381,50 +398,34 @@ class DatabaseRepository:
                         "type": o["type"],
                         "mode": o["mode"],
                         "location": o["location"],
-                        "deadline_days_offset": o["deadlineDaysOffset"],
-                        "deadline": deadline_str,
-                        "posted_at_days_offset": o.get("postedAtDaysOffset", 0),
+                        "deadline_days_offset": 0,
+                        "deadline": deadline_db,
+                        "posted_at_days_offset": 0,
                         "posted_at": posted_str,
                         "description": o["description"],
                         "benefits": o.get("benefits", []),
-                        "apply_url": o["applyUrl"],
+                        "apply_url": official_url,
                         "skills_required": o.get("skillsRequired", []),
                         "interests_tags": o.get("interestsTags", []),
-                        "eligibility": o.get("eligibility", {}),
-                        "stipend_or_prize": o.get("stipendOrPrize"),
-                        "source_name": "curated_seed",
-                        "source_url": None,
+                        "eligibility": elig,
+                        "stipend_or_prize": o.get("stipendOrPrize") or "Not specified",
+                        "source_name": o.get("sourceName") or "official_verified",
+                        "source_url": official_url,
                         "approval_status": "approved",
                     }
                 )
             self.supabase.table("opportunities").upsert(opp_rows).execute()
 
-        self.supabase.table("saved_items").upsert(
-            {"student_id": "demo-ananya", "opportunity_id": "opp-flagship-aiml"},
-            on_conflict="student_id,opportunity_id",
-        ).execute()
+        # Demo students stay inactive until explicitly requested by a visitor.
 
     # ------------------------------------------------------------------
-    # Student Operations (Single Current Student, No Login)
+    # Student Operations (Per-Browser Profile ID, No Global Auto-Demo)
     # ------------------------------------------------------------------
-    def get_current_student(self) -> Optional[StudentProfile]:
-        if self.supabase:
-            res = (
-                self.supabase.table("students")
-                .select("*")
-                .eq("is_current", True)
-                .limit(1)
-                .execute()
-            )
-            if not res.data:
-                return None
-            return _row_to_student(res.data[0])
-
-        with self._get_sqlite_conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM students WHERE is_current = 1 LIMIT 1"
-            ).fetchone()
-            return _row_to_student(dict(row)) if row else None
+    def get_current_student(self, profile_id: Optional[str] = None) -> Optional[StudentProfile]:
+        """Return the student for the given per-browser profile_id, or None if not created yet."""
+        if not profile_id:
+            return None
+        return self.get_student_by_id(profile_id)
 
     def get_student_by_id(self, student_id: str) -> Optional[StudentProfile]:
         if self.supabase:
@@ -443,12 +444,11 @@ class DatabaseRepository:
             ).fetchone()
             return _row_to_student(dict(row)) if row else None
 
-    def upsert_current_student(self, profile: StudentProfile) -> StudentProfile:
+    def upsert_current_student(
+        self, profile: StudentProfile, is_demo: bool = False
+    ) -> StudentProfile:
         now_iso = datetime.now(timezone.utc).isoformat()
         if self.supabase:
-            self.supabase.table("students").update({"is_current": False}).eq(
-                "is_current", True
-            ).execute()
             payload = {
                 "id": profile.id,
                 "name": profile.name,
@@ -465,21 +465,21 @@ class DatabaseRepository:
                 "career_goal": profile.careerGoal,
                 "preferred_types": profile.preferredTypes,
                 "experience_level": profile.experienceLevel,
-                "is_current": True,
+                "is_current": False,
+                "is_demo": is_demo,
                 "updated_at": now_iso,
             }
             res = self.supabase.table("students").upsert(payload).execute()
             return _row_to_student(res.data[0])
 
         with self._get_sqlite_conn() as conn:
-            conn.execute("UPDATE students SET is_current = 0")
             conn.execute(
                 """
                 INSERT INTO students (
                     id, name, email, branch, degree, year, cgpa, cgpa_scale,
                     location, open_to_remote, skills, interests, career_goal,
-                    preferred_types, experience_level, is_current, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+                    preferred_types, experience_level, is_current, is_demo, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     name = excluded.name,
                     email = excluded.email,
@@ -495,7 +495,8 @@ class DatabaseRepository:
                     career_goal = excluded.career_goal,
                     preferred_types = excluded.preferred_types,
                     experience_level = excluded.experience_level,
-                    is_current = 1,
+                    is_current = 0,
+                    is_demo = excluded.is_demo,
                     updated_at = excluded.updated_at
                 """,
                 (
@@ -514,6 +515,7 @@ class DatabaseRepository:
                     profile.careerGoal,
                     json.dumps(profile.preferredTypes),
                     profile.experienceLevel,
+                    1 if is_demo else 0,
                     now_iso,
                 ),
             )
@@ -523,47 +525,65 @@ class DatabaseRepository:
             ).fetchone()
             return _row_to_student(dict(row)) if row else profile
 
-    def activate_demo_student(self, persona_id: str) -> Optional[StudentProfile]:
-        target = self.get_student_by_id(persona_id)
-        if not target:
-            target = self.get_student_by_id("demo-ananya")
-        if not target:
+    def activate_demo_student(
+        self, persona_id: str, browser_profile_id: Optional[str] = None
+    ) -> Optional[StudentProfile]:
+        """Clone a demo persona template into the visitor's own browser_profile_id."""
+        students, _ = _load_seed_json()
+        raw_persona = next((s for s in students if s["id"] == persona_id), None)
+        if not raw_persona:
+            raw_persona = next((s for s in students if s["id"] == "demo-ananya"), None)
+        if not raw_persona:
             return None
 
-        if self.supabase:
-            self.supabase.table("students").update({"is_current": False}).eq(
-                "is_current", True
-            ).execute()
-            self.supabase.table("students").update({"is_current": True}).eq(
-                "id", target.id
-            ).execute()
-            return target
+        target_id = (browser_profile_id or "").strip() or f"stu-{uuid4().hex}"
+        cloned = StudentProfile(
+            id=target_id,
+            name=raw_persona["name"],
+            email=None,
+            branch=raw_persona["branch"],
+            degree=raw_persona["degree"],
+            year=int(raw_persona["year"]),
+            cgpa=float(raw_persona["cgpa"]),
+            cgpaScale=raw_persona.get("cgpaScale", "10"),
+            location=raw_persona["location"],
+            openToRemote=bool(raw_persona.get("openToRemote", True)),
+            skills=list(raw_persona.get("skills", [])),
+            interests=list(raw_persona.get("interests", [])),
+            careerGoal=raw_persona.get("careerGoal", ""),
+            preferredTypes=list(raw_persona.get("preferredTypes", [])),
+            experienceLevel=raw_persona.get("experienceLevel", "Beginner"),
+        )
+        return self.upsert_current_student(cloned, is_demo=True)
 
-        with self._get_sqlite_conn() as conn:
-            conn.execute("UPDATE students SET is_current = 0")
-            conn.execute("UPDATE students SET is_current = 1 WHERE id = ?", (target.id,))
-        return target
-
-    def reset_current_student(self) -> None:
-        current = self.get_current_student()
+    def reset_current_student(self, profile_id: Optional[str] = None) -> None:
+        if not profile_id:
+            return
+        template_ids = {"demo-ananya", "alternate-rohan", "alternate-priya"}
         if self.supabase:
-            if current:
-                self.supabase.table("saved_items").delete().eq(
-                    "student_id", current.id
-                ).execute()
-                self.supabase.table("applications").delete().eq(
-                    "student_id", current.id
-                ).execute()
-            self.supabase.table("students").update({"is_current": False}).eq(
-                "is_current", True
+            self.supabase.table("saved_items").delete().eq(
+                "student_id", profile_id
             ).execute()
+            self.supabase.table("applications").delete().eq(
+                "student_id", profile_id
+            ).execute()
+            self.supabase.table("deadline_reminder_logs").delete().eq(
+                "student_id", profile_id
+            ).execute()
+            if profile_id not in template_ids:
+                self.supabase.table("students").delete().eq(
+                    "id", profile_id
+                ).execute()
             return
 
         with self._get_sqlite_conn() as conn:
-            if current:
-                conn.execute("DELETE FROM saved_items WHERE student_id = ?", (current.id,))
-                conn.execute("DELETE FROM applications WHERE student_id = ?", (current.id,))
-            conn.execute("UPDATE students SET is_current = 0")
+            conn.execute("DELETE FROM saved_items WHERE student_id = ?", (profile_id,))
+            conn.execute("DELETE FROM applications WHERE student_id = ?", (profile_id,))
+            conn.execute(
+                "DELETE FROM deadline_reminder_logs WHERE student_id = ?", (profile_id,)
+            )
+            if profile_id not in template_ids:
+                conn.execute("DELETE FROM students WHERE id = ?", (profile_id,))
 
     def list_students_with_email(self) -> List[StudentProfile]:
         if self.supabase:
@@ -571,11 +591,18 @@ class DatabaseRepository:
             return [
                 _row_to_student(r)
                 for r in (res.data or [])
-                if r.get("email") and str(r.get("email")).strip()
+                if r.get("email")
+                and str(r.get("email")).strip()
+                and not str(r.get("email")).strip().endswith("@example.edu")
             ]
         with self._get_sqlite_conn() as conn:
             rows = conn.execute(
-                "SELECT * FROM students WHERE email IS NOT NULL AND TRIM(email) != ''"
+                """
+                SELECT * FROM students
+                WHERE email IS NOT NULL
+                  AND TRIM(email) != ''
+                  AND LOWER(TRIM(email)) NOT LIKE '%@example.edu'
+                """
             ).fetchall()
             return [_row_to_student(dict(r)) for r in rows]
 
@@ -583,7 +610,7 @@ class DatabaseRepository:
     # Opportunities Operations
     # ------------------------------------------------------------------
     def list_opportunities(
-        self, approval_status: str = "approved"
+        self, approval_status: str = "approved", include_expired: bool = False
     ) -> List[Opportunity]:
         if self.supabase:
             res = (
@@ -592,14 +619,18 @@ class DatabaseRepository:
                 .eq("approval_status", approval_status)
                 .execute()
             )
-            return [_row_to_opportunity(r) for r in (res.data or [])]
+            items = [_row_to_opportunity(r) for r in (res.data or [])]
+        else:
+            with self._get_sqlite_conn() as conn:
+                rows = conn.execute(
+                    "SELECT * FROM opportunities WHERE approval_status = ?",
+                    (approval_status,),
+                ).fetchall()
+                items = [_row_to_opportunity(dict(r)) for r in rows]
 
-        with self._get_sqlite_conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM opportunities WHERE approval_status = ?",
-                (approval_status,),
-            ).fetchall()
-            return [_row_to_opportunity(dict(r)) for r in rows]
+        if not include_expired:
+            items = [o for o in items if not is_opportunity_expired(o.deadline)]
+        return items
 
     def get_opportunity_by_id(self, opp_id: str) -> Optional[Opportunity]:
         if self.supabase:
@@ -675,6 +706,12 @@ class DatabaseRepository:
     def insert_pending_opportunity(
         self, opp: Opportunity, external_id: Optional[str] = None
     ) -> Opportunity:
+        deadline_db = normalize_deadline_for_db(opp.deadline)
+        date_checked = opp.dateChecked or date.today().isoformat()
+        official_url = opp.officialUrl or opp.applyUrl
+        elig_dict = opp.eligibility.model_dump()
+        elig_dict["dateChecked"] = date_checked
+
         if self.supabase:
             payload = {
                 "id": opp.id,
@@ -683,19 +720,19 @@ class DatabaseRepository:
                 "type": opp.type,
                 "mode": opp.mode,
                 "location": opp.location,
-                "deadline_days_offset": opp.deadlineDaysOffset,
-                "deadline": opp.deadline,
-                "posted_at_days_offset": opp.postedAtDaysOffset,
-                "posted_at": opp.postedAt,
+                "deadline_days_offset": 0,
+                "deadline": deadline_db,
+                "posted_at_days_offset": 0,
+                "posted_at": opp.postedAt or date_checked,
                 "description": opp.description,
                 "benefits": opp.benefits,
-                "apply_url": opp.applyUrl,
+                "apply_url": official_url,
                 "skills_required": opp.skillsRequired,
                 "interests_tags": opp.interestsTags,
-                "eligibility": opp.eligibility.model_dump(),
-                "stipend_or_prize": opp.stipendOrPrize,
+                "eligibility": elig_dict,
+                "stipend_or_prize": opp.stipendOrPrize or "Not specified",
                 "source_name": opp.sourceName or "external_api",
-                "source_url": opp.sourceUrl or opp.applyUrl,
+                "source_url": opp.sourceUrl or official_url,
                 "external_id": external_id,
                 "approval_status": "pending",
             }
@@ -708,9 +745,10 @@ class DatabaseRepository:
                 INSERT INTO opportunities (
                     id, title, organization, type, mode, location,
                     deadline_days_offset, deadline, posted_at_days_offset, posted_at,
-                    description, benefits, apply_url, skills_required, interests_tags,
-                    eligibility, stipend_or_prize, source_name, source_url, external_id, approval_status
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+                    date_checked, description, benefits, apply_url, official_url,
+                    skills_required, interests_tags, eligibility, stipend_or_prize,
+                    source_name, source_url, external_id, approval_status
+                ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
                 """,
                 (
                     opp.id,
@@ -719,19 +757,19 @@ class DatabaseRepository:
                     opp.type,
                     opp.mode,
                     opp.location,
-                    opp.deadlineDaysOffset,
-                    opp.deadline,
-                    opp.postedAtDaysOffset,
-                    opp.postedAt,
+                    deadline_db,
+                    opp.postedAt or date_checked,
+                    date_checked,
                     opp.description,
                     json.dumps(opp.benefits),
-                    opp.applyUrl,
+                    official_url,
+                    official_url,
                     json.dumps(opp.skillsRequired),
                     json.dumps(opp.interestsTags),
-                    json.dumps(opp.eligibility.model_dump()),
-                    opp.stipendOrPrize,
+                    json.dumps(elig_dict),
+                    opp.stipendOrPrize or "Not specified",
                     opp.sourceName or "external_api",
-                    opp.sourceUrl or opp.applyUrl,
+                    opp.sourceUrl or official_url,
                     external_id,
                 ),
             )

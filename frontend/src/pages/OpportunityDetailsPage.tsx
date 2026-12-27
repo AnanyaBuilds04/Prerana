@@ -105,6 +105,7 @@ export const OpportunityDetailsPage: React.FC = () => {
   const isSaved = savedIds.includes(opp.id);
   const isApplied = appliedIds.includes(opp.id);
   const match = apiMatch || getMatch(opp);
+  const officialUrl = opp.officialUrl || opp.applyUrl;
 
   const related = opportunities
     .filter((o) => o.id !== opp.id && (o.type === opp.type || o.mode === opp.mode))
@@ -140,7 +141,7 @@ export const OpportunityDetailsPage: React.FC = () => {
                   <MapPin className="w-3 h-3 text-warm-brown" />
                   <span>{opp.mode === 'Remote' ? 'Remote' : opp.location}</span>
                 </span>
-                <DeadlineBadge daysOffset={opp.deadlineDaysOffset} />
+                <DeadlineBadge deadline={opp.deadline} />
               </div>
 
               <div>
@@ -152,12 +153,10 @@ export const OpportunityDetailsPage: React.FC = () => {
                 </p>
               </div>
 
-              {opp.stipendOrPrize && (
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-warm-brown bg-warm-brown/10 px-3 py-1 rounded-xl">
-                  <Gift className="w-3.5 h-3.5" />
-                  <span>{opp.stipendOrPrize}</span>
-                </div>
-              )}
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-warm-brown bg-warm-brown/10 px-3 py-1 rounded-xl">
+                <Gift className="w-3.5 h-3.5" />
+                <span>{opp.stipendOrPrize || 'Not specified'}</span>
+              </div>
             </div>
 
             {/* Match Ring + Action Buttons */}
@@ -187,48 +186,75 @@ export const OpportunityDetailsPage: React.FC = () => {
                 </button>
 
                 {isApplied ? (
-                  <span className="px-5 py-2.5 rounded-xl bg-sage text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-warm-sm">
-                    <CheckCircle2 className="w-4 h-4" />
-                    <span>Applied</span>
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="px-5 py-2.5 rounded-xl bg-sage text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-warm-sm">
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Applied</span>
+                    </span>
+                    <a
+                      href={officialUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-4 py-2.5 rounded-xl border border-sand bg-surface text-deep-brown text-xs font-bold hover:bg-beige/40 inline-flex items-center gap-1.5"
+                    >
+                      <span>Official Page</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
                 ) : (
-                  <button
-                    type="button"
+                  <a
+                    href={officialUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     onClick={() => setApplyModalOpen(true)}
                     className="px-6 py-2.5 rounded-xl bg-warm-brown text-white text-xs font-bold hover:bg-warm-brown-hover transition-colors shadow-warm flex items-center gap-1.5"
                   >
                     <span>Apply Now</span>
-                    <Send className="w-3.5 h-3.5" />
-                  </button>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
                 )}
               </div>
             </div>
           </div>
 
           {/* Quick Meta Row */}
-          <div className="pt-4 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+          <div className="pt-4 grid grid-cols-2 sm:grid-cols-5 gap-4 text-xs">
             <div>
               <span className="text-muted-brown block">Application Deadline</span>
               <strong className="text-deep-brown font-semibold">
-                {opp.deadline ? formatReadableDate(opp.deadline) : 'Closing Soon'}
+                {formatReadableDate(opp.deadline)}
               </strong>
             </div>
             <div>
               <span className="text-muted-brown block">Experience Required</span>
               <strong className="text-deep-brown font-semibold">
-                {opp.eligibility.experience}
+                {!opp.eligibility.experience || opp.eligibility.experience === 'Any'
+                  ? 'Not specified'
+                  : opp.eligibility.experience}
               </strong>
             </div>
             <div>
               <span className="text-muted-brown block">Academic Requirement</span>
               <strong className="text-deep-brown font-semibold">
-                Min {opp.eligibility.minCgpa ? `${opp.eligibility.minCgpa.toFixed(1)} CGPA` : 'Open'}
+                {opp.eligibility.minCgpaText ||
+                  (opp.eligibility.minCgpa && opp.eligibility.minCgpa > 0
+                    ? `Min ${opp.eligibility.minCgpa.toFixed(2)} CGPA`
+                    : 'Not specified')}
               </strong>
             </div>
             <div>
               <span className="text-muted-brown block">Eligible Years</span>
               <strong className="text-deep-brown font-semibold">
-                Year {opp.eligibility.years?.join(', ') || 'Any'}
+                {opp.eligibility.yearsText ||
+                  (opp.eligibility.years?.length
+                    ? `Year ${opp.eligibility.years.join(', ')}`
+                    : 'Not specified')}
+              </strong>
+            </div>
+            <div>
+              <span className="text-muted-brown block">Date Checked</span>
+              <strong className="text-deep-brown font-semibold">
+                {opp.dateChecked ? formatReadableDate(opp.dateChecked) : 'Not specified'}
               </strong>
             </div>
           </div>
@@ -296,32 +322,66 @@ export const OpportunityDetailsPage: React.FC = () => {
                 Matched skills are highlighted in warm brown based on your profile.
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {opp.skillsRequired.map((skill) => {
-                  const isMatched = match?.matchedSkills.some(
-                    (s) => s.toLowerCase() === skill.toLowerCase()
-                  );
-                  return (
-                    <SkillChip
-                      key={skill}
-                      skill={skill}
-                      matched={isMatched}
-                    />
-                  );
-                })}
+                {opp.skillsRequired.length > 0 ? (
+                  opp.skillsRequired.map((skill) => {
+                    const isMatched = match?.matchedSkills.some(
+                      (s) => s.toLowerCase() === skill.toLowerCase()
+                    );
+                    return (
+                      <SkillChip
+                        key={skill}
+                        skill={skill}
+                        matched={isMatched}
+                      />
+                    );
+                  })
+                ) : (
+                  <span className="text-xs text-muted-brown">Not specified</span>
+                )}
               </div>
             </div>
 
             <div className="bg-surface border border-sand rounded-2xl p-6 shadow-warm-sm">
               <h3 className="font-serif text-base font-bold text-deep-brown mb-3">
-                Target Disciplines
+                Target Disciplines & Eligibility
               </h3>
+              {opp.eligibility.eligibilitySummary && (
+                <p className="text-xs text-muted-brown mb-3 leading-relaxed">
+                  {opp.eligibility.eligibilitySummary}
+                </p>
+              )}
               <div className="space-y-1.5 text-xs">
-                {opp.eligibility.branches.map((b) => (
-                  <div key={b} className="p-2 rounded-lg bg-cream/70 border border-sand/60 text-deep-brown font-medium">
-                    {b}
+                {opp.eligibility.branches && opp.eligibility.branches.length > 0 ? (
+                  opp.eligibility.branches.map((b) => (
+                    <div key={b} className="p-2 rounded-lg bg-cream/70 border border-sand/60 text-deep-brown font-medium">
+                      {b}
+                    </div>
+                  ))
+                ) : (
+                  <div className="p-2 rounded-lg bg-cream/70 border border-sand/60 text-deep-brown font-medium">
+                    {opp.eligibility.branchesText || 'Not specified'}
                   </div>
-                ))}
+                )}
               </div>
+            </div>
+
+            <div className="bg-surface border border-sand rounded-2xl p-6 shadow-warm-sm text-xs space-y-2">
+              <h3 className="font-serif text-base font-bold text-deep-brown mb-2">
+                Official Source Verification
+              </h3>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted-brown">Date Checked</span>
+                <strong className="text-deep-brown">{opp.dateChecked || 'Not specified'}</strong>
+              </div>
+              <a
+                href={officialUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-warm-brown font-bold hover:underline break-all pt-1"
+              >
+                <span>View Official Website</span>
+                <ExternalLink className="w-3.5 h-3.5 flex-shrink-0" />
+              </a>
             </div>
           </div>
         </div>
@@ -370,7 +430,7 @@ export const OpportunityDetailsPage: React.FC = () => {
 
           <div className="flex flex-col sm:flex-row gap-3 pt-3 border-t border-sand">
             <a
-              href={opp.applyUrl}
+              href={officialUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="flex-1 py-2.5 px-4 rounded-xl border border-sand bg-surface text-center text-xs font-bold hover:bg-beige/40 flex items-center justify-center gap-1.5"

@@ -45,7 +45,7 @@ def generate_seed_sql() -> Path:
     ]
 
     for idx, s in enumerate(students):
-        is_current = "TRUE" if (s["id"] == "demo-ananya" or idx == 0) else "FALSE"
+        is_current = "FALSE"
         email = s.get("email") or DEFAULT_DEMO_EMAILS.get(s["id"])
         open_remote = "TRUE" if s.get("openToRemote", True) else "FALSE"
         lines.append(
@@ -80,25 +80,35 @@ ON CONFLICT (id) DO UPDATE SET
         )
 
     lines.append("-- Seed Opportunities")
-    today = date.today()
+    today = date.today().isoformat()
     for o in opportunities:
-        deadline = (today + timedelta(days=int(o["deadlineDaysOffset"]))).isoformat()
-        posted_at = (today + timedelta(days=int(o.get("postedAtDaysOffset", 0)))).isoformat()
+        raw_deadline = o.get("deadline")
+        deadline_sql = (
+            f"{sql_str(raw_deadline[:10])}::date"
+            if raw_deadline and str(raw_deadline).strip().lower() != "not specified"
+            else "NULL"
+        )
+        date_checked = o.get("dateChecked") or today
+        posted_at = o.get("postedAt") or date_checked
+        official_url = o.get("officialUrl") or o["applyUrl"]
+        elig = dict(o.get("eligibility", {}))
+        elig["dateChecked"] = date_checked
         lines.append(
             f"""INSERT INTO public.opportunities (
     id, title, organization, type, mode, location,
     deadline_days_offset, deadline, posted_at_days_offset, posted_at,
     description, benefits, apply_url, skills_required, interests_tags,
-    eligibility, stipend_or_prize, source_name, approval_status
+    eligibility, stipend_or_prize, source_name, source_url, approval_status
 ) VALUES (
     {sql_str(o['id'])}, {sql_str(o['title'])}, {sql_str(o['organization'])},
     {sql_str(o['type'])}, {sql_str(o['mode'])}, {sql_str(o['location'])},
-    {int(o['deadlineDaysOffset'])}, {sql_str(deadline)}::date,
-    {int(o.get('postedAtDaysOffset', 0))}, {sql_str(posted_at)}::date,
+    0, {deadline_sql},
+    0, {sql_str(posted_at)}::date,
     {sql_str(o['description'])}, {sql_jsonb(o.get('benefits', []))},
-    {sql_str(o['applyUrl'])}, {sql_jsonb(o.get('skillsRequired', []))},
-    {sql_jsonb(o.get('interestsTags', []))}, {sql_jsonb(o.get('eligibility', {}))},
-    {sql_str(o.get('stipendOrPrize'))}, 'curated_seed', 'approved'
+    {sql_str(official_url)}, {sql_jsonb(o.get('skillsRequired', []))},
+    {sql_jsonb(o.get('interestsTags', []))}, {sql_jsonb(elig)},
+    {sql_str(o.get('stipendOrPrize') or 'Not specified')}, {sql_str(o.get('sourceName') or 'official_verified')},
+    {sql_str(official_url)}, 'approved'
 )
 ON CONFLICT (id) DO UPDATE SET
     title = EXCLUDED.title,
@@ -116,17 +126,13 @@ ON CONFLICT (id) DO UPDATE SET
     skills_required = EXCLUDED.skills_required,
     interests_tags = EXCLUDED.interests_tags,
     eligibility = EXCLUDED.eligibility,
-    stipend_or_prize = EXCLUDED.stipend_or_prize;
+    stipend_or_prize = EXCLUDED.stipend_or_prize,
+    source_name = EXCLUDED.source_name,
+    source_url = EXCLUDED.source_url;
 """
         )
 
-    lines.append("-- Seed initial saved item for demo student")
-    lines.append(
-        """INSERT INTO public.saved_items (student_id, opportunity_id)
-VALUES ('demo-ananya', 'opp-flagship-aiml')
-ON CONFLICT (student_id, opportunity_id) DO NOTHING;
-"""
-    )
+    lines.append("-- Demo profiles stay inactive until explicitly selected by a visitor.")
 
     out_path.write_text("\n".join(lines), encoding="utf-8")
     return out_path

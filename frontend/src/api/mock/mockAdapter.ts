@@ -8,33 +8,36 @@ import {
   NotificationItem,
 } from '../../types';
 import { evaluateMatch } from '../../lib/matching';
-import { getDateFromOffset } from '../../lib/dates';
+import { getDaysUntilDeadline, isDeadlineExpired } from '../../lib/dates';
+import { getOrCreateBrowserProfileId, resetBrowserProfileId } from '../client';
 
-const STORAGE_KEY_PROFILE = 'prerana_student_profile';
-const STORAGE_KEY_SAVED = 'prerana_saved_ids';
-const STORAGE_KEY_APPLIED = 'prerana_applied_ids';
-const STORAGE_KEY_NOTIFS = 'prerana_notifications';
+const getProfileStorageKey = () => `prerana_student_profile_${getOrCreateBrowserProfileId()}`;
+const getSavedStorageKey = () => `prerana_saved_ids_${getOrCreateBrowserProfileId()}`;
+const getAppliedStorageKey = () => `prerana_applied_ids_${getOrCreateBrowserProfileId()}`;
+const getNotifsStorageKey = () => `prerana_notifications_${getOrCreateBrowserProfileId()}`;
 
 // Helper to simulate network latency between 300ms and 700ms
 const delay = (ms?: number) =>
   new Promise((res) => setTimeout(res, ms ?? Math.floor(Math.random() * 400 + 300)));
 
-// Compute dynamic dates on opportunities based on offsets
+// Load real opportunities (and never invent fake offsets)
 function hydrateOpportunities(): Opportunity[] {
   return (rawOpportunities as unknown as Opportunity[]).map((opp) => ({
     ...opp,
-    deadline: getDateFromOffset(opp.deadlineDaysOffset),
-    postedAt: getDateFromOffset(opp.postedAtDaysOffset),
+    deadline: opp.deadline || 'Not specified',
+    officialUrl: opp.officialUrl || opp.applyUrl,
   }));
 }
 
 export class MockApiAdapter {
-  private static opportunities: Opportunity[] = hydrateOpportunities();
+  private static getActiveOpportunities(): Opportunity[] {
+    return hydrateOpportunities().filter((opp) => !isDeadlineExpired(opp.deadline));
+  }
 
   // Student Profile
   static async getCurrentStudent(): Promise<StudentProfile | null> {
     await delay(350);
-    const stored = localStorage.getItem(STORAGE_KEY_PROFILE);
+    const stored = localStorage.getItem(getProfileStorageKey());
     if (stored) {
       try {
         return JSON.parse(stored);
@@ -47,31 +50,39 @@ export class MockApiAdapter {
 
   static async updateCurrentStudent(profile: StudentProfile): Promise<StudentProfile> {
     await delay(400);
-    localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(profile));
-    // Trigger notification update
-    return profile;
+    const scopedProfile: StudentProfile = {
+      ...profile,
+      id: getOrCreateBrowserProfileId(),
+    };
+    localStorage.setItem(getProfileStorageKey(), JSON.stringify(scopedProfile));
+    return scopedProfile;
   }
 
   static async loadDemoStudent(personaId = 'demo-ananya'): Promise<StudentProfile> {
     await delay(300);
     const persona =
       rawProfiles.find((p) => p.id === personaId) || rawProfiles[0];
-    localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(persona));
-    return persona as unknown as StudentProfile;
+    const cloned = {
+      ...(persona as unknown as StudentProfile),
+      id: getOrCreateBrowserProfileId(),
+    };
+    localStorage.setItem(getProfileStorageKey(), JSON.stringify(cloned));
+    return cloned;
   }
 
   static async resetDemo(): Promise<void> {
     await delay(250);
-    localStorage.removeItem(STORAGE_KEY_PROFILE);
-    localStorage.removeItem(STORAGE_KEY_SAVED);
-    localStorage.removeItem(STORAGE_KEY_APPLIED);
-    localStorage.removeItem(STORAGE_KEY_NOTIFS);
+    localStorage.removeItem(getProfileStorageKey());
+    localStorage.removeItem(getSavedStorageKey());
+    localStorage.removeItem(getAppliedStorageKey());
+    localStorage.removeItem(getNotifsStorageKey());
+    resetBrowserProfileId();
   }
 
   // Opportunities
   static async getOpportunities(filters?: Partial<FilterState>, student?: StudentProfile | null): Promise<Opportunity[]> {
     await delay(450);
-    let list = [...this.opportunities];
+    let list = [...this.getActiveOpportunities()];
 
     if (!filters) return list;
 
@@ -119,7 +130,10 @@ export class MockApiAdapter {
     // Filter by Deadline
     if (filters.deadlineWithin && filters.deadlineWithin !== 'any') {
       const maxDays = filters.deadlineWithin === '7' ? 7 : 30;
-      list = list.filter((opp) => opp.deadlineDaysOffset <= maxDays && opp.deadlineDaysOffset >= 0);
+      list = list.filter((opp) => {
+        const days = getDaysUntilDeadline(opp.deadline);
+        return days !== null && days >= 0 && days <= maxDays;
+      });
     }
 
     // Filter by Min Match Score
@@ -132,9 +146,18 @@ export class MockApiAdapter {
 
     // Sorting
     if (filters.sort === 'deadline') {
-      list.sort((a, b) => a.deadlineDaysOffset - b.deadlineDaysOffset);
+      list.sort((a, b) => {
+        const da = getDaysUntilDeadline(a.deadline);
+        const db = getDaysUntilDeadline(b.deadline);
+        if (da === null && db === null) return 0;
+        if (da === null) return 1;
+        if (db === null) return -1;
+        return da - db;
+      });
     } else if (filters.sort === 'newest') {
-      list.sort((a, b) => b.postedAtDaysOffset - a.postedAtDaysOffset);
+      list.sort((a, b) =>
+        (b.postedAt || b.dateChecked || '').localeCompare(a.postedAt || a.dateChecked || '')
+      );
     } else if (student && (!filters.sort || filters.sort === 'match')) {
       list.sort((a, b) => {
         const scoreA = evaluateMatch(student, a).score;
@@ -148,14 +171,14 @@ export class MockApiAdapter {
 
   static async getOpportunityById(id: string): Promise<Opportunity | null> {
     await delay(300);
-    const item = this.opportunities.find((o) => o.id === id);
+    const item = this.getActiveOpportunities().find((o) => o.id === id);
     return item ? { ...item } : null;
   }
 
   // Matches
   static async getMatches(student: StudentProfile): Promise<MatchResult[]> {
     await delay(400);
-    return this.opportunities.map((opp) => evaluateMatch(student, opp));
+    return this.getActiveOpportunities().map((opp) => evaluateMatch(student, opp));
   }
 
   static async getMatchForOpportunity(
@@ -163,19 +186,19 @@ export class MockApiAdapter {
     opportunityId: string
   ): Promise<MatchResult | null> {
     await delay(300);
-    const opp = this.opportunities.find((o) => o.id === opportunityId);
+    const opp = this.getActiveOpportunities().find((o) => o.id === opportunityId);
     if (!opp) return null;
     return evaluateMatch(student, opp);
   }
 
   // Saved & Applied
   static getSavedIds(): string[] {
-    const s = localStorage.getItem(STORAGE_KEY_SAVED);
-    return s ? JSON.parse(s) : ['opp-flagship-aiml']; // default save flagship for demo
+    const s = localStorage.getItem(getSavedStorageKey());
+    return s ? JSON.parse(s) : [];
   }
 
   static getAppliedIds(): string[] {
-    const s = localStorage.getItem(STORAGE_KEY_APPLIED);
+    const s = localStorage.getItem(getAppliedStorageKey());
     return s ? JSON.parse(s) : [];
   }
 
@@ -184,7 +207,7 @@ export class MockApiAdapter {
     const ids = this.getSavedIds();
     if (!ids.includes(id)) {
       ids.push(id);
-      localStorage.setItem(STORAGE_KEY_SAVED, JSON.stringify(ids));
+      localStorage.setItem(getSavedStorageKey(), JSON.stringify(ids));
     }
     return ids;
   }
@@ -192,7 +215,7 @@ export class MockApiAdapter {
   static async unsaveOpportunity(id: string): Promise<string[]> {
     await delay(200);
     const ids = this.getSavedIds().filter((i) => i !== id);
-    localStorage.setItem(STORAGE_KEY_SAVED, JSON.stringify(ids));
+    localStorage.setItem(getSavedStorageKey(), JSON.stringify(ids));
     return ids;
   }
 
@@ -201,7 +224,7 @@ export class MockApiAdapter {
     const ids = this.getAppliedIds();
     if (!ids.includes(id)) {
       ids.push(id);
-      localStorage.setItem(STORAGE_KEY_APPLIED, JSON.stringify(ids));
+      localStorage.setItem(getAppliedStorageKey(), JSON.stringify(ids));
     }
     return ids;
   }
@@ -210,16 +233,18 @@ export class MockApiAdapter {
   static async getNotifications(student: StudentProfile | null): Promise<NotificationItem[]> {
     await delay(300);
     const saved = this.getSavedIds();
+    const activeOpps = this.getActiveOpportunities();
     const notifs: NotificationItem[] = [];
 
     // 1. Check closing soon saved items
     saved.forEach((id) => {
-      const opp = this.opportunities.find((o) => o.id === id);
-      if (opp && opp.deadlineDaysOffset <= 5 && opp.deadlineDaysOffset >= 0) {
+      const opp = activeOpps.find((o) => o.id === id);
+      const days = opp ? getDaysUntilDeadline(opp.deadline) : null;
+      if (opp && days !== null && days <= 7 && days >= 0) {
         notifs.push({
           id: `notif-deadline-${id}`,
           title: `Deadline Urgency: ${opp.title}`,
-          message: `Applications close in ${opp.deadlineDaysOffset} day${opp.deadlineDaysOffset > 1 ? 's' : ''}! Complete your submission today.`,
+          message: `Applications close in ${days} day${days === 1 ? '' : 's'}! Complete your submission today.`,
           type: 'deadline',
           opportunityId: opp.id,
           timestamp: 'Just now',
@@ -230,7 +255,7 @@ export class MockApiAdapter {
 
     // 2. High match count notification
     if (student) {
-      const strongCount = this.opportunities.filter(
+      const strongCount = activeOpps.filter(
         (o) => evaluateMatch(student, o).score >= 75
       ).length;
 
