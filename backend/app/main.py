@@ -100,7 +100,10 @@ def serve_spa(full_path: str):
             return FileResponse(candidate)
 
     if FRONTEND_INDEX_FILE.is_file():
-        return FileResponse(FRONTEND_INDEX_FILE)
+        return FileResponse(
+            FRONTEND_INDEX_FILE,
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
 
     raise HTTPException(
         status_code=404,

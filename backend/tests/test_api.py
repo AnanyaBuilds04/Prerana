@@ -332,11 +332,12 @@ def test_spa_serving_and_api_404(client: TestClient, tmp_path: Path, monkeypatch
     monkeypatch.setattr(main_module, "FRONTEND_DIST_DIR", dist_dir.resolve())
     monkeypatch.setattr(main_module, "FRONTEND_INDEX_FILE", index_file)
 
-    # Root and nested React Router paths return index.html
+    # Root and nested React Router paths return index.html without stale caching
     for spa_path in ["/", "/dashboard", "/opportunities/opp-jncasr-srfp-2027", "/saved"]:
         res = client.get(spa_path)
         assert res.status_code == 200
         assert "text/html" in res.headers["content-type"]
+        assert "no-store" in res.headers.get("cache-control", "")
         assert "PRERANA" in res.text
 
     # Root static file in dist is served directly
