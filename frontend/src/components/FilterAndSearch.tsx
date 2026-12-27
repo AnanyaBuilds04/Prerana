@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Search,
   X,
@@ -45,14 +45,17 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   className = '',
 }) => {
   const [localVal, setLocalVal] = useState(value);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
-  // Debounced sync
+  // Debounced sync only when user input diverges from external value
   useEffect(() => {
+    if (localVal === value) return;
     const timer = setTimeout(() => {
-      onChange(localVal);
+      onChangeRef.current(localVal);
     }, 250);
     return () => clearTimeout(timer);
-  }, [localVal, onChange]);
+  }, [localVal, value]);
 
   useEffect(() => {
     setLocalVal(value);

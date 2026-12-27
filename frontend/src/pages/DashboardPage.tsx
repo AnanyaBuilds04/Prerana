@@ -9,13 +9,14 @@ import {
   CheckCircle2,
   X,
   Target,
+  AlertCircle,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useOpportunities } from '../hooks/useOpportunities';
 import { useProfile } from '../hooks/useProfile';
 import { OpportunityCard } from '../components/OpportunityCard';
 import { DashboardCard } from '../components/DashboardCard';
-import { OpportunityCardSkeleton } from '../components/FeedbackAndModals';
+import { OpportunityCardSkeleton, EmptyState } from '../components/FeedbackAndModals';
 
 export const DashboardPage: React.FC = () => {
   const {
@@ -32,6 +33,8 @@ export const DashboardPage: React.FC = () => {
   const {
     opportunities,
     loading,
+    error,
+    retry,
     countsByType,
     topMatches,
     closingSoon,
@@ -179,6 +182,14 @@ export const DashboardPage: React.FC = () => {
                 <OpportunityCardSkeleton key={n} />
               ))}
             </div>
+          ) : error ? (
+            <EmptyState
+              icon={<AlertCircle className="w-5 h-5 text-terracotta" />}
+              title="Couldn't load opportunities"
+              description={error}
+              actionText="Retry"
+              onAction={retry}
+            />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               {topMatches.map((opp) => (

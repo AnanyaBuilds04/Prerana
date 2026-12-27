@@ -39,6 +39,7 @@ interface AppContextType {
   appliedIds: string[];
   opportunities: Opportunity[];
   loadingOpportunities: boolean;
+  opportunitiesError: string | null;
   matchesById: Record<string, MatchResult>;
   notifications: NotificationItem[];
   unreadNotifsCount: number;
@@ -75,6 +76,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [appliedIds, setAppliedIds] = useState<string[]>([]);
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [loadingOpportunities, setLoadingOpportunities] = useState<boolean>(true);
+  const [opportunitiesError, setOpportunitiesError] = useState<string | null>(null);
   const [matchesById, setMatchesById] = useState<Record<string, MatchResult>>({});
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -103,8 +105,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async function init() {
       try {
         setLoadingProfile(true);
+        setLoadingOpportunities(true);
+        setOpportunitiesError(null);
         getOrCreateBrowserProfileId();
-        const [student, opps, saved, applied] = await Promise.all([
+
+        const [studentRes, oppsRes, savedRes, appliedRes] = await Promise.allSettled([
           fetchCurrentStudent(),
           fetchOpportunities(),
           fetchSavedOpportunityIds(),
@@ -113,29 +118,56 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
         if (!isMounted) return;
 
+        const student = studentRes.status === 'fulfilled' ? studentRes.value : null;
+        if (studentRes.status === 'rejected') {
+          console.error('Failed to fetch current student:', studentRes.reason);
+        }
         setProfile(student);
-        setOpportunities(opps);
-        setSavedIds(saved);
-        setAppliedIds(applied);
+
+        if (oppsRes.status === 'fulfilled') {
+          setOpportunities(oppsRes.value);
+          setOpportunitiesError(null);
+        } else {
+          console.error('Failed to fetch opportunities:', oppsRes.reason);
+          const msg =
+            oppsRes.reason instanceof Error
+              ? oppsRes.reason.message
+              : 'Unable to load opportunities right now.';
+          setOpportunitiesError(msg);
+        }
+
+        setSavedIds(savedRes.status === 'fulfilled' ? savedRes.value : []);
+        setAppliedIds(appliedRes.status === 'fulfilled' ? appliedRes.value : []);
 
         if (student) {
-          const [matches, notifs] = await Promise.all([
+          const [matchesRes, notifsRes] = await Promise.allSettled([
             fetchMatchesForStudent(student),
             fetchNotificationsApi(student),
           ]);
           if (isMounted) {
-            setMatchesById(toMatchMap(matches));
-            setNotifications(notifs);
+            setMatchesById(
+              matchesRes.status === 'fulfilled' ? toMatchMap(matchesRes.value) : {}
+            );
+            setNotifications(
+              notifsRes.status === 'fulfilled' ? notifsRes.value : []
+            );
           }
         } else {
-          const notifs = await fetchNotificationsApi(null);
+          const notifsRes = await Promise.allSettled([fetchNotificationsApi(null)]);
           if (isMounted) {
             setMatchesById({});
-            setNotifications(notifs);
+            setNotifications(
+              notifsRes[0].status === 'fulfilled' ? notifsRes[0].value : []
+            );
           }
         }
       } catch (err) {
         console.error('Initialization error:', err);
+        if (isMounted) {
+          setOpportunitiesError(
+            err instanceof Error ? err.message : 'Unable to load opportunities right now.'
+          );
+        }
       } finally {
         if (isMounted) {
           setLoadingProfile(false);
@@ -151,15 +183,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   const refreshData = useCallback(async () => {
-    const opps = await fetchOpportunities();
-    setOpportunities(opps);
-    if (profile) {
-      const [matches, notifs] = await Promise.all([
-        fetchMatchesForStudent(profile),
-        fetchNotificationsApi(profile),
-      ]);
-      setMatchesById(toMatchMap(matches));
-      setNotifications(notifs);
+    setLoadingOpportunities(true);
+    setOpportunitiesError(null);
+    try {
+      const opps = await fetchOpportunities(undefined, profile);
+      setOpportunities(opps);
+      if (profile) {
+        const [matchesRes, notifsRes] = await Promise.allSettled([
+          fetchMatchesForStudent(profile),
+          fetchNotificationsApi(profile),
+        ]);
+        if (matchesRes.status === 'fulfilled') {
+          setMatchesById(toMatchMap(matchesRes.value));
+        }
+        if (notifsRes.status === 'fulfilled') {
+          setNotifications(notifsRes.value);
+        }
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Unable to load opportunities right now.';
+      setOpportunitiesError(msg);
+    } finally {
+      setLoadingOpportunities(false);
     }
   }, [profile]);
 
@@ -296,6 +342,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         appliedIds,
         opportunities,
         loadingOpportunities,
+        opportunitiesError,
         matchesById,
         notifications,
         unreadNotifsCount,

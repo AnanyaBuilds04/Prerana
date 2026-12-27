@@ -11,6 +11,7 @@ import {
   Clock,
   ArrowLeft,
   Sparkles,
+  AlertCircle,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { fetchOpportunityById } from '../api/opportunities';
@@ -40,6 +41,8 @@ export const OpportunityDetailsPage: React.FC = () => {
   const [opp, setOpp] = useState<Opportunity | null>(null);
   const [apiMatch, setApiMatch] = useState<MatchResult | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [retryCount, setRetryCount] = useState(0);
   const [applyModalOpen, setApplyModalOpen] = useState(false);
 
   useEffect(() => {
@@ -47,16 +50,28 @@ export const OpportunityDetailsPage: React.FC = () => {
     async function load() {
       if (!id) return;
       setLoading(true);
+      setLoadError(null);
       try {
         const res = await fetchOpportunityById(id);
         if (!isCancelled) {
           setOpp(res);
         }
         if (res && profile) {
-          const m = await fetchMatchForOpportunity(profile, res.id);
-          if (!isCancelled) {
-            setApiMatch(m);
+          try {
+            const m = await fetchMatchForOpportunity(profile, res.id);
+            if (!isCancelled) {
+              setApiMatch(m);
+            }
+          } catch (matchErr) {
+            console.error('Failed to fetch match details:', matchErr);
           }
+        }
+      } catch (err) {
+        if (!isCancelled) {
+          setOpp(null);
+          setLoadError(
+            err instanceof Error ? err.message : 'Unable to load opportunity details.'
+          );
         }
       } finally {
         if (!isCancelled) {
@@ -68,7 +83,7 @@ export const OpportunityDetailsPage: React.FC = () => {
     return () => {
       isCancelled = true;
     };
-  }, [id, profile]);
+  }, [id, profile, retryCount]);
 
   if (loading) {
     return (
@@ -79,6 +94,25 @@ export const OpportunityDetailsPage: React.FC = () => {
             Loading opportunity criteria…
           </span>
         </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="min-h-screen bg-cream py-16 px-4 text-center max-w-md mx-auto">
+        <AlertCircle className="w-8 h-8 text-terracotta mx-auto mb-3" />
+        <h2 className="font-serif text-2xl font-bold text-deep-brown mb-2">
+          Couldn't Load Opportunity
+        </h2>
+        <p className="text-xs text-muted-brown mb-6">{loadError}</p>
+        <button
+          type="button"
+          onClick={() => setRetryCount((c) => c + 1)}
+          className="px-5 py-2.5 rounded-xl bg-warm-brown text-white text-xs font-semibold hover:bg-warm-brown-hover transition-colors"
+        >
+          Retry
+        </button>
       </div>
     );
   }

@@ -79,26 +79,61 @@ export function resetBrowserProfileId(): string {
   return nextId;
 }
 
+const DEFAULT_TIMEOUT_MS = 25000;
+
 export async function apiClient<T>(
   endpoint: string,
   options: RequestInit = {}
 ): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
   const profileId = getOrCreateBrowserProfileId();
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-      'X-Profile-Id': profileId,
-      ...options.headers,
-    },
-  });
+  const controller = new AbortController();
+  const externalSignal = options.signal;
+  let timedOut = false;
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`API Error [${response.status}]: ${errorText || response.statusText}`);
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
   }
 
-  return response.json() as Promise<T>;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, DEFAULT_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-Profile-Id': profileId,
+        ...options.headers,
+      },
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`API Error [${response.status}]: ${errorText || response.statusText}`);
+    }
+
+    return (await response.json()) as Promise<T>;
+  } catch (err) {
+    if (timedOut) {
+      throw new Error(
+        'Request timed out while waiting for the server. Please click Retry.'
+      );
+    }
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
+  }
 }

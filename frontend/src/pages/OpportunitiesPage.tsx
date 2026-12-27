@@ -5,6 +5,7 @@ import {
   X,
   RotateCcw,
   Sparkles,
+  AlertCircle,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useOpportunities } from '../hooks/useOpportunities';
@@ -44,6 +45,8 @@ export const OpportunitiesPage: React.FC = () => {
   const {
     opportunities,
     loading,
+    error,
+    retry,
     filters,
     setFilters,
   } = useOpportunities(initialFilters);
@@ -237,6 +240,14 @@ export const OpportunitiesPage: React.FC = () => {
                   <OpportunityCardSkeleton key={n} />
                 ))}
               </div>
+            ) : error ? (
+              <EmptyState
+                icon={<AlertCircle className="w-5 h-5 text-terracotta" />}
+                title="Couldn't load opportunities"
+                description={error}
+                actionText="Retry"
+                onAction={retry}
+              />
             ) : opportunities.length === 0 ? (
               <EmptyState
                 title="No opportunities match your current filters"
