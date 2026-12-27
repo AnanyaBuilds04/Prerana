@@ -25,7 +25,7 @@ def update_current_student(
     scoped_profile = profile.model_copy(
         update={
             "id": user.id,
-            "email": profile.email or user.email,
+            "email": user.email,
         }
     )
     return db.upsert_current_student(scoped_profile, is_demo=False)

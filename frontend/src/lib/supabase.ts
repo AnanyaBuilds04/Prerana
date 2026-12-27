@@ -11,6 +11,14 @@ export const isSupabaseAuthConfigured = Boolean(
     !rawAnonKey.includes('your-supabase')
 );
 
+export function getAuthRedirectUrl(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  if (typeof window === 'undefined' || !window.location?.origin) {
+    return normalizedPath;
+  }
+  return `${window.location.origin}${normalizedPath}`;
+}
+
 export const supabase: SupabaseClient | null = isSupabaseAuthConfigured
   ? createClient(rawUrl, rawAnonKey, {
       auth: {

@@ -21,11 +21,31 @@ except Exception:
     create_client = None  # type: ignore
 
 
-DEFAULT_DEMO_EMAILS = {
-    "demo-ananya": "ananya.rao@example.edu",
-    "alternate-rohan": "rohan.sharma@example.edu",
-    "alternate-priya": "priya.sundaram@example.edu",
-}
+DEMO_STUDENT_IDS = {"demo-ananya", "alternate-rohan", "alternate-priya"}
+PLACEHOLDER_EMAIL_DOMAINS = (
+    "example.com",
+    "example.edu",
+    "example.org",
+    "example.net",
+    "test.com",
+    "invalid",
+    "localhost",
+    "localhost.localdomain",
+)
+
+
+def is_placeholder_email(email: Optional[str]) -> bool:
+    if not email:
+        return True
+    cleaned = str(email).strip().lower()
+    if not cleaned or "@" not in cleaned or any(ch.isspace() for ch in cleaned):
+        return True
+    domain = cleaned.rsplit("@", 1)[-1]
+    if not domain or "." not in domain:
+        return True
+    return domain in PLACEHOLDER_EMAIL_DOMAINS or any(
+        domain.endswith(f".{d}") for d in PLACEHOLDER_EMAIL_DOMAINS
+    )
 
 
 # Re-export shared IST date helpers for callers
@@ -266,7 +286,7 @@ class DatabaseRepository:
                     (
                         s["id"],
                         s["name"],
-                        s.get("email") or DEFAULT_DEMO_EMAILS.get(s["id"]),
+                        None,
                         s["branch"],
                         s["degree"],
                         s["year"],
@@ -342,7 +362,7 @@ class DatabaseRepository:
                     {
                         "id": s["id"],
                         "name": s["name"],
-                        "email": s.get("email") or DEFAULT_DEMO_EMAILS.get(s["id"]),
+                        "email": None,
                         "branch": s["branch"],
                         "degree": s["degree"],
                         "year": s["year"],
@@ -589,6 +609,37 @@ class DatabaseRepository:
             if profile_id not in template_ids:
                 conn.execute("DELETE FROM students WHERE id = ?", (profile_id,))
 
+    def is_demo_student(self, student_id: str) -> bool:
+        """Return True if student_id is a demo persona/row or does not exist."""
+        cleaned = (student_id or "").strip()
+        if (
+            not cleaned
+            or cleaned in DEMO_STUDENT_IDS
+            or cleaned.startswith("demo-")
+            or cleaned.startswith("alternate-")
+        ):
+            return True
+
+        if self.supabase:
+            res = (
+                self.supabase.table("students")
+                .select("id, is_demo")
+                .eq("id", cleaned)
+                .limit(1)
+                .execute()
+            )
+            if not res.data:
+                return True
+            return bool(res.data[0].get("is_demo", False))
+
+        with self._get_sqlite_conn() as conn:
+            row = conn.execute(
+                "SELECT is_demo FROM students WHERE id = ?", (cleaned,)
+            ).fetchone()
+            if not row:
+                return True
+            return bool(row["is_demo"])
+
     def list_students_with_email(self) -> List[StudentProfile]:
         if self.supabase:
             res = self.supabase.table("students").select("*").execute()
@@ -596,9 +647,9 @@ class DatabaseRepository:
                 _row_to_student(r)
                 for r in (res.data or [])
                 if not r.get("is_demo")
-                and r.get("email")
-                and str(r.get("email")).strip()
-                and not str(r.get("email")).strip().endswith("@example.edu")
+                and r.get("id") not in DEMO_STUDENT_IDS
+                and not str(r.get("id") or "").startswith(("demo-", "alternate-"))
+                and not is_placeholder_email(r.get("email"))
             ]
         with self._get_sqlite_conn() as conn:
             rows = conn.execute(
@@ -607,10 +658,15 @@ class DatabaseRepository:
                 WHERE is_demo = 0
                   AND email IS NOT NULL
                   AND TRIM(email) != ''
-                  AND LOWER(TRIM(email)) NOT LIKE '%@example.edu'
                 """
             ).fetchall()
-            return [_row_to_student(dict(r)) for r in rows]
+            return [
+                _row_to_student(dict(r))
+                for r in rows
+                if r["id"] not in DEMO_STUDENT_IDS
+                and not str(r["id"]).startswith(("demo-", "alternate-"))
+                and not is_placeholder_email(r["email"])
+            ]
 
     # ------------------------------------------------------------------
     # Opportunities Operations

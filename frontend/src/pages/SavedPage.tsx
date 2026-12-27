@@ -18,7 +18,7 @@ import { formatReadableDate } from '../lib/dates';
 
 export const SavedPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'saved' | 'applied' | 'deadlines'>('saved');
-  const { profile, getMatch } = useApp();
+  const { profile, authUser, isDemo, getMatch } = useApp();
   const {
     savedOpportunities,
     appliedOpportunities,
@@ -146,9 +146,11 @@ export const SavedPage: React.FC = () => {
               <div className="flex items-center gap-2.5 text-xs">
                 <Calendar className="w-4 h-4 text-warm-brown flex-shrink-0" />
                 <span className="text-deep-brown font-medium">
-                  {profile?.email
-                    ? `Daily deadline email reminders active for ${profile.email}`
-                    : 'Add your email in Profile to receive daily deadline reminder emails.'}
+                  {isDemo
+                    ? 'Email reminders are disabled in Demo Preview (confirmed real accounts only).'
+                    : authUser?.email || profile?.email
+                    ? `Daily deadline email reminders active for ${authUser?.email || profile?.email}`
+                    : 'Confirm your login email to receive daily deadline reminder emails.'}
                 </span>
               </div>
               <Link

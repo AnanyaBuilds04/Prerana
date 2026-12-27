@@ -19,19 +19,23 @@ def client(tmp_path_factory):
     test_db = tmp_path_factory.mktemp("data") / "test_prerna.db"
     from fastapi import HTTPException, status
     import app.auth as auth_module
+    import app.services.reminder_service as reminder_service_module
     from app.config import settings
     from app.database import db
 
     token_map = {
-        "token-alice": auth_module.AuthenticatedUser(id="uid-alice", email="alice@college.edu"),
-        "token-bob": auth_module.AuthenticatedUser(id="uid-bob", email="bob@college.edu"),
-        "token-lifecycle": auth_module.AuthenticatedUser(id="uid-lifecycle", email="student.test@example.com"),
-        "token-ml": auth_module.AuthenticatedUser(id="uid-ml", email="ml@college.edu"),
-        "token-filter": auth_module.AuthenticatedUser(id="uid-filter", email="filter@college.edu"),
-        "token-saved": auth_module.AuthenticatedUser(id="uid-saved", email="saved@college.edu"),
-        "token-reminder": auth_module.AuthenticatedUser(id="uid-reminder", email="real.student@gmail.com"),
-        "token-ist": auth_module.AuthenticatedUser(id="uid-ist-deadline-test", email="ist.student@example.com"),
+        "token-alice": auth_module.AuthenticatedUser(id="uid-alice", email="alice@college.edu", email_confirmed=True),
+        "token-bob": auth_module.AuthenticatedUser(id="uid-bob", email="bob@college.edu", email_confirmed=True),
+        "token-lifecycle": auth_module.AuthenticatedUser(id="uid-lifecycle", email="student.test@iit.ac.in", email_confirmed=True),
+        "token-ml": auth_module.AuthenticatedUser(id="uid-ml", email="ml@college.edu", email_confirmed=True),
+        "token-filter": auth_module.AuthenticatedUser(id="uid-filter", email="filter@college.edu", email_confirmed=True),
+        "token-saved": auth_module.AuthenticatedUser(id="uid-saved", email="saved@college.edu", email_confirmed=True),
+        "token-reminder": auth_module.AuthenticatedUser(id="uid-reminder", email="real.student@gmail.com", email_confirmed=True),
+        "token-ist": auth_module.AuthenticatedUser(id="uid-ist-deadline-test", email="ist.student@iit.ac.in", email_confirmed=True),
+        "token-unconfirmed": auth_module.AuthenticatedUser(id="uid-unconfirmed", email="unconfirmed.student@gmail.com", email_confirmed=False),
+        "token-placeholder": auth_module.AuthenticatedUser(id="uid-placeholder", email="fake.user@example.com", email_confirmed=True),
     }
+    users_by_id = {u.id: u for u in token_map.values()}
 
     def fake_verify_token(token: str):
         user = token_map.get(token)
@@ -43,10 +47,15 @@ def client(tmp_path_factory):
             )
         return user
 
+    def fake_get_auth_user_by_id(user_id: str):
+        return users_by_id.get(user_id)
+
     orig_verify = auth_module.verify_supabase_token
+    orig_get_by_id = reminder_service_module.get_supabase_auth_user_by_id
     orig_url = settings.SUPABASE_URL
     orig_key = settings.SUPABASE_SERVICE_ROLE_KEY
     auth_module.verify_supabase_token = fake_verify_token
+    reminder_service_module.get_supabase_auth_user_by_id = fake_get_auth_user_by_id
     settings.SUPABASE_URL = "https://your-project-ref.supabase.co"
     settings.SUPABASE_SERVICE_ROLE_KEY = "your-supabase-service-role-key"
     db.sqlite_path = test_db
@@ -57,6 +66,7 @@ def client(tmp_path_factory):
             yield c
     finally:
         auth_module.verify_supabase_token = orig_verify
+        reminder_service_module.get_supabase_auth_user_by_id = orig_get_by_id
         settings.SUPABASE_URL = orig_url
         settings.SUPABASE_SERVICE_ROLE_KEY = orig_key
 
@@ -218,16 +228,17 @@ def test_auth_required_two_account_isolation_and_demo_separation(client: TestCli
 def test_student_lifecycle_and_email_field(client: TestClient):
     headers = _auth_header("token-lifecycle")
     payload = _base_profile("Lifecycle Student")
-    payload["email"] = "student.test@example.com"
+    # Typed email must be ignored in favor of the verified Supabase Auth email
+    payload["email"] = "spoofed@example.com"
     payload["skills"] = ["Python", "ML", "SQL", "React"]
     put_res = client.put("/api/students/me", json=payload, headers=headers)
     assert put_res.status_code == 200
     assert put_res.json()["id"] == "uid-lifecycle"
-    assert put_res.json()["email"] == "student.test@example.com"
+    assert put_res.json()["email"] == "student.test@iit.ac.in"
 
     me_res = client.get("/api/students/me", headers=headers)
     assert me_res.status_code == 200
-    assert me_res.json()["email"] == "student.test@example.com"
+    assert me_res.json()["email"] == "student.test@iit.ac.in"
 
 
 def test_ml_probability_score_and_eligibility_rules(client: TestClient):
@@ -608,8 +619,109 @@ def test_deadline_visibility_sorting_filtering_notifications_and_reminders(clien
         db.get_opportunity_by_id("opp-test-dl-today"),
         db.get_opportunity_by_id("opp-test-dl-7d"),
     ]
-    email_msg = _build_reminder_email(student_profile, [o for o in urgent_opps if o is not None])
+    email_msg = _build_reminder_email(
+        student_profile,
+        [o for o in urgent_opps if o is not None],
+        recipient_email="ist.student@iit.ac.in",
+    )
     email_body = email_msg.get_content()
     assert "Closes today" in email_body
     assert "7 days left" in email_body
+
+
+def test_email_notifications_only_for_real_confirmed_accounts(client: TestClient, monkeypatch):
+    from datetime import timedelta
+
+    from app.config import settings
+    from app.database import db
+    from app.schemas import EligibilityRules, Opportunity, StudentProfile
+    from app.services.date_utils import get_today_ist
+    from app.services.reminder_service import (
+        _build_reminder_email,
+        resolve_verified_recipient_email,
+        send_daily_deadline_reminders,
+        send_verified_notification_email,
+    )
+
+    today_ist = get_today_ist()
+    urgent_id = "opp-email-guard-urgent"
+    db.insert_pending_opportunity(
+        Opportunity(
+            id=urgent_id,
+            title="Urgent Verified Guard Test",
+            organization="PRERANA Org",
+            type="Internship",
+            mode="Remote",
+            location="India",
+            deadline=(today_ist + timedelta(days=2)).isoformat(),
+            postedAt=today_ist.isoformat(),
+            dateChecked=today_ist.isoformat(),
+            description="Test urgent deadline",
+            benefits=["Certificate"],
+            applyUrl="https://example.org/apply",
+            officialUrl="https://example.org/apply",
+            skillsRequired=["Python"],
+            interestsTags=["AI / ML"],
+            eligibility=EligibilityRules(years=[], branches=[], minCgpa=None, experience="Not specified"),
+            stipendOrPrize="Not specified",
+            sourceName="test_suite",
+            sourceUrl="https://example.org/apply",
+            approvalStatus="pending",
+        )
+    )
+    db.update_opportunity_approval(urgent_id, "approved")
+
+    # 1. Demo account (even if given an email & saved item in DB) MUST NEVER receive email
+    demo_tpl = client.get("/api/students/demo/demo-ananya").json()
+    demo_tpl["email"] = "ananya.demo@gmail.com"
+    db.upsert_current_student(StudentProfile(**demo_tpl), is_demo=True)
+    db.save_opportunity("demo-ananya", urgent_id)
+    assert resolve_verified_recipient_email("demo-ananya") is None
+
+    # 2. Unconfirmed Supabase Auth account MUST NEVER receive email
+    unconf_h = _auth_header("token-unconfirmed")
+    client.put("/api/students/me", json=_base_profile("Unconfirmed User"), headers=unconf_h)
+    client.post(f"/api/saved/{urgent_id}", headers=unconf_h)
+    assert resolve_verified_recipient_email("uid-unconfirmed") is None
+
+    # 3. Placeholder @example.com account MUST NEVER receive email
+    place_h = _auth_header("token-placeholder")
+    client.put("/api/students/me", json=_base_profile("Placeholder User"), headers=place_h)
+    client.post(f"/api/saved/{urgent_id}", headers=place_h)
+    assert resolve_verified_recipient_email("uid-placeholder") is None
+
+    # 4. Real confirmed user (Alice): even if DB email column had a typed/stale email,
+    # sending uses ONLY Supabase Auth's confirmed email (alice@college.edu)
+    alice_h = _auth_header("token-alice")
+    alice_payload = _base_profile("Alice Email Test")
+    alice_payload["email"] = "typed.wrong@example.com"
+    put_res = client.put("/api/students/me", json=alice_payload, headers=alice_h)
+    assert put_res.json()["email"] == "alice@college.edu"
+    client.post(f"/api/saved/{urgent_id}", headers=alice_h)
+    assert resolve_verified_recipient_email("uid-alice") == "alice@college.edu"
+
+    # Simulate SMTP enabled and capture every email actually attempted
+    sent_messages = []
+    monkeypatch.setattr(settings, "SMTP_USER", "alerts@prerana.org")
+    monkeypatch.setattr(settings, "SMTP_PASSWORD", "real-app-secret")
+    monkeypatch.setattr(
+        "app.services.reminder_service._send_smtp_email",
+        lambda m: sent_messages.append((str(m["To"]), str(m["Subject"]))),
+    )
+
+    send_daily_deadline_reminders()
+
+    recipients = [to for to, _ in sent_messages]
+    assert "alice@college.edu" in recipients
+    assert "ananya.demo@gmail.com" not in recipients
+    assert "unconfirmed.student@gmail.com" not in recipients
+    assert "fake.user@example.com" not in recipients
+    assert "typed.wrong@example.com" not in recipients
+
+    # Direct notification email guard also refuses demo and unconfirmed accounts
+    demo_msg = _build_reminder_email(StudentProfile(**demo_tpl), [], recipient_email="ananya.demo@gmail.com")
+    assert send_verified_notification_email("demo-ananya", demo_msg) is None
+    assert send_verified_notification_email("uid-unconfirmed", demo_msg) is None
+    assert send_verified_notification_email("uid-placeholder", demo_msg) is None
+
 

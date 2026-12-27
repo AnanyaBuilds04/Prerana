@@ -1,16 +1,40 @@
 import smtplib
 import ssl
 from email.message import EmailMessage
-from typing import List
+from typing import List, Optional
 
+from app.auth import get_supabase_auth_user_by_id
 from app.config import settings
-from app.database import db
+from app.database import db, is_placeholder_email
 from app.schemas import Opportunity, ReminderTriggerResponse, StudentProfile
 from app.services.date_utils import format_days_left_label, get_days_left, get_today_ist
 
 
+def resolve_verified_recipient_email(student_id: str) -> Optional[str]:
+    """
+    Verify right before sending any notification/reminder email that:
+    1. The account is NOT a demo account (`is_demo == False` and not demo prefix/ID).
+    2. The account exists in Supabase Auth and its email is confirmed.
+    3. The email comes from Supabase Auth (never typed/demo profile email) and is not a placeholder.
+    """
+    if db.is_demo_student(student_id):
+        return None
+
+    auth_user = get_supabase_auth_user_by_id(student_id)
+    if not auth_user or not auth_user.email_confirmed:
+        return None
+
+    auth_email = (auth_user.email or "").strip()
+    if is_placeholder_email(auth_email):
+        return None
+
+    return auth_email
+
+
 def _build_reminder_email(
-    student: StudentProfile, urgent_opps: List[Opportunity]
+    student: StudentProfile,
+    urgent_opps: List[Opportunity],
+    recipient_email: str,
 ) -> EmailMessage:
     msg = EmailMessage()
     msg["Subject"] = (
@@ -18,7 +42,7 @@ def _build_reminder_email(
         f"opportunit{'y' if len(urgent_opps) == 1 else 'ies'} closing soon"
     )
     msg["From"] = settings.SMTP_FROM_EMAIL
-    msg["To"] = student.email or ""
+    msg["To"] = recipient_email
 
     lines = [
         f"Hi {student.name},",
@@ -46,6 +70,9 @@ def _build_reminder_email(
 
 
 def _send_smtp_email(msg: EmailMessage) -> None:
+    recipient = str(msg["To"] or "").strip()
+    if is_placeholder_email(recipient):
+        raise ValueError(f"Refusing to send email to invalid or placeholder address: {recipient!r}")
     context = ssl.create_default_context()
     with smtplib.SMTP(settings.SMTP_HOST, settings.SMTP_PORT, timeout=15) as server:
         server.ehlo()
@@ -59,10 +86,36 @@ def _send_smtp_email(msg: EmailMessage) -> None:
         server.send_message(msg)
 
 
+def send_verified_notification_email(student_id: str, msg: EmailMessage) -> Optional[str]:
+    """
+    Central guard for all notification emails: verifies immediately before sending that the account
+    is a real (non-demo) Supabase Auth user with a confirmed, non-placeholder email.
+    Returns delivery status ('sent', 'dry_run_logged', 'failed_smtp') or None if skipped.
+    """
+    verified_email = resolve_verified_recipient_email(student_id)
+    if not verified_email:
+        return None
+
+    if "To" in msg:
+        del msg["To"]
+    msg["To"] = verified_email
+
+    if settings.is_smtp_configured:
+        try:
+            _send_smtp_email(msg)
+            return "sent"
+        except Exception as exc:
+            print(f"[REMINDER] SMTP send failed for {verified_email}: {exc}")
+            return "failed_smtp"
+
+    print(f"[REMINDER DRY-RUN] Would email {verified_email}: {msg['Subject']}")
+    return "dry_run_logged"
+
+
 def send_daily_deadline_reminders() -> ReminderTriggerResponse:
     """
-    Send daily deadline reminders for saved opportunities closing within REMINDER_WINDOW_DAYS.
-    Checks deadline_reminder_logs so each (student, opportunity, date) is sent at most once per day.
+    Send daily deadline reminders ONLY to real logged-in users with confirmed non-placeholder
+    Supabase Auth emails. Checks `is_demo_student` + Supabase Auth `email_confirmed` right before sending.
     """
     today_ist = get_today_ist()
     today_str = today_ist.isoformat()
@@ -75,7 +128,7 @@ def send_daily_deadline_reminders() -> ReminderTriggerResponse:
             mode="no_email_configured",
             recipientEmail=None,
             opportunitiesNotified=[],
-            message="No student profile has an email address set yet.",
+            message="No confirmed real user profile is eligible for email reminders.",
         )
 
     opportunities = {o.id: o for o in db.list_opportunities(approval_status="approved")}
@@ -86,8 +139,11 @@ def send_daily_deadline_reminders() -> ReminderTriggerResponse:
     delivery_mode = "smtp" if settings.is_smtp_configured else "dry_run_logged"
 
     for student in students:
-        if not student.email:
+        # Final check right before reading/sending: must be real (non-demo) + confirmed Supabase Auth email
+        verified_email = resolve_verified_recipient_email(student.id)
+        if not verified_email:
             continue
+
         saved_ids = db.get_saved_ids(student.id)
         if not saved_ids:
             continue
@@ -107,23 +163,12 @@ def send_daily_deadline_reminders() -> ReminderTriggerResponse:
         if not to_notify:
             continue
 
-        msg = _build_reminder_email(student, to_notify)
-        status_label = "sent"
-
-        if settings.is_smtp_configured:
-            try:
-                _send_smtp_email(msg)
-                status_label = "sent"
-            except Exception as exc:
-                print(f"[REMINDER] SMTP send failed for {student.email}: {exc}")
-                status_label = "failed_smtp"
-                delivery_mode = "smtp_error"
-        else:
-            print(
-                f"[REMINDER DRY-RUN] Would email {student.email} about: "
-                f"{[o.title for o in to_notify]}"
-            )
-            status_label = "dry_run_logged"
+        msg = _build_reminder_email(student, to_notify, recipient_email=verified_email)
+        status_label = send_verified_notification_email(student.id, msg)
+        if not status_label:
+            continue
+        if status_label == "failed_smtp":
+            delivery_mode = "smtp_error"
 
         if status_label in ("sent", "dry_run_logged"):
             for opp in to_notify:
@@ -131,12 +176,12 @@ def send_daily_deadline_reminders() -> ReminderTriggerResponse:
                     student_id=student.id,
                     opportunity_id=opp.id,
                     sent_date=today_str,
-                    recipient_email=student.email,
+                    recipient_email=verified_email,
                     status=status_label,
                 )
                 notified_ids.append(opp.id)
             total_sent += len(to_notify)
-            last_recipient = student.email
+            last_recipient = verified_email
 
     return ReminderTriggerResponse(
         sentCount=total_sent,

@@ -16,6 +16,7 @@ import {
   Compass,
 } from 'lucide-react';
 import { StudentProfile, OpportunityType, ExperienceLevel } from '../types';
+import { useApp } from '../context/AppContext';
 
 export interface ProfileFormProps {
   initialProfile?: Partial<StudentProfile>;
@@ -87,13 +88,14 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
   isWizardMode = false,
   isLoading = false,
 }) => {
+  const { authUser, isDemo } = useApp();
   const [step, setStep] = useState(1);
   const [analyzingProgress, setAnalyzingProgress] = useState(false);
   const [analyzingStatus, setAnalyzingStatus] = useState('Scanning live opportunities...');
 
   // Form State
   const [name, setName] = useState(initialProfile?.name || '');
-  const [email, setEmail] = useState(initialProfile?.email || '');
+  const accountEmail = isDemo ? '' : authUser?.email || initialProfile?.email || '';
   const [degree, setDegree] = useState(initialProfile?.degree || 'B.Tech');
   const [branch, setBranch] = useState(initialProfile?.branch || 'AI & Data Science');
   const [customBranch, setCustomBranch] = useState('');
@@ -166,9 +168,6 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
 
     if (s === 1) {
       if (!name.trim()) newErrors.name = 'Please provide your full name';
-      if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-        newErrors.email = 'Please enter a valid email address';
-      }
       const parsedCgpa = parseFloat(cgpa);
       if (isNaN(parsedCgpa) || parsedCgpa <= 0) {
         newErrors.cgpa = 'Please enter a valid numeric CGPA or percentage';
@@ -208,7 +207,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
     const finalProfile: StudentProfile = {
       id: initialProfile?.id || 'me',
       name: name.trim(),
-      email: email.trim() || undefined,
+      email: accountEmail.trim() || undefined,
       degree,
       branch: finalBranch || 'AI & Data Science',
       year,
@@ -343,18 +342,24 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
 
             <div className="md:col-span-2">
               <label className="block text-xs font-semibold text-deep-brown mb-1">
-                Email Address (for daily deadline reminders)
+                Account Email (used for verified deadline reminders)
               </label>
               <input
                 type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="e.g. ananya.rao@example.edu"
-                className="w-full px-3.5 py-2.5 bg-surface border border-sand rounded-xl text-sm focus:border-warm-brown focus:outline-none"
+                value={accountEmail}
+                readOnly
+                placeholder={
+                  isDemo
+                    ? 'Email notifications disabled in Demo Preview'
+                    : 'Signed-in Supabase Auth email'
+                }
+                className="w-full px-3.5 py-2.5 bg-beige/40 border border-sand rounded-xl text-sm text-muted-brown cursor-not-allowed focus:outline-none"
               />
-              {errors.email && (
-                <p className="text-xs text-terracotta mt-1">{errors.email}</p>
-              )}
+              <p className="text-[11px] text-muted-brown mt-1">
+                {isDemo
+                  ? 'Demo accounts never receive email reminders.'
+                  : 'Reminders are sent only to your confirmed Supabase Auth login email.'}
+              </p>
             </div>
           </div>
 

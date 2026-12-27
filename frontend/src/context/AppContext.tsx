@@ -22,7 +22,7 @@ import {
   applyOpportunityApi,
   fetchNotificationsApi,
 } from '../api/saved';
-import { supabase, isSupabaseAuthConfigured } from '../lib/supabase';
+import { supabase, isSupabaseAuthConfigured, getAuthRedirectUrl } from '../lib/supabase';
 import { getDaysLeft } from '../lib/dates';
 
 export interface ToastMessage {
@@ -403,7 +403,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (typeof window !== 'undefined' && window.sessionStorage) {
         window.sessionStorage.removeItem(DEMO_SESSION_KEY);
       }
-      const redirectTo = `${window.location.origin}/onboarding`;
+      const redirectTo = getAuthRedirectUrl('/onboarding');
       const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -468,7 +468,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         'Supabase Auth is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
       );
     }
-    const redirectTo = `${window.location.origin}/reset-password`;
+    const redirectTo = getAuthRedirectUrl('/reset-password');
     const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
       redirectTo,
     });
