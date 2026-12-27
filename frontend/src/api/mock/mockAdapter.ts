@@ -8,7 +8,7 @@ import {
   NotificationItem,
 } from '../../types';
 import { evaluateMatch } from '../../lib/matching';
-import { getDaysUntilDeadline, isDeadlineExpired } from '../../lib/dates';
+import { getDaysLeft, isDeadlineExpired } from '../../lib/dates';
 import { getOrCreateBrowserProfileId, resetBrowserProfileId } from '../client';
 
 const getProfileStorageKey = () => `prerana_student_profile_${getOrCreateBrowserProfileId()}`;
@@ -131,7 +131,7 @@ export class MockApiAdapter {
     if (filters.deadlineWithin && filters.deadlineWithin !== 'any') {
       const maxDays = filters.deadlineWithin === '7' ? 7 : 30;
       list = list.filter((opp) => {
-        const days = getDaysUntilDeadline(opp.deadline);
+        const days = getDaysLeft(opp.deadline);
         return days !== null && days >= 0 && days <= maxDays;
       });
     }
@@ -147,8 +147,8 @@ export class MockApiAdapter {
     // Sorting
     if (filters.sort === 'deadline') {
       list.sort((a, b) => {
-        const da = getDaysUntilDeadline(a.deadline);
-        const db = getDaysUntilDeadline(b.deadline);
+        const da = getDaysLeft(a.deadline);
+        const db = getDaysLeft(b.deadline);
         if (da === null && db === null) return 0;
         if (da === null) return 1;
         if (db === null) return -1;
@@ -239,12 +239,14 @@ export class MockApiAdapter {
     // 1. Check closing soon saved items
     saved.forEach((id) => {
       const opp = activeOpps.find((o) => o.id === id);
-      const days = opp ? getDaysUntilDeadline(opp.deadline) : null;
+      const days = opp ? getDaysLeft(opp.deadline) : null;
       if (opp && days !== null && days <= 7 && days >= 0) {
+        const urgencyText =
+          days === 0 ? 'Closes today' : days === 1 ? '1 day left' : `${days} days left`;
         notifs.push({
           id: `notif-deadline-${id}`,
           title: `Deadline Urgency: ${opp.title}`,
-          message: `Applications close in ${days} day${days === 1 ? '' : 's'}! Complete your submission today.`,
+          message: `${urgencyText}! Complete your submission soon.`,
           type: 'deadline',
           opportunityId: opp.id,
           timestamp: 'Just now',

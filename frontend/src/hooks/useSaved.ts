@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { Opportunity } from '../types';
-import { getDaysUntilDeadline, isDeadlineExpired } from '../lib/dates';
+import { getDaysLeft, isDeadlineExpired } from '../lib/dates';
 
 export function useSaved() {
   const { savedIds, appliedIds, opportunities, toggleSave, applyOpportunity } = useApp();
@@ -19,8 +19,8 @@ export function useSaved() {
   // Grouped upcoming deadlines timeline
   const deadlinesTimeline = useMemo(() => {
     const list = [...savedOpportunities].sort((a, b) => {
-      const da = getDaysUntilDeadline(a.deadline);
-      const db = getDaysUntilDeadline(b.deadline);
+      const da = getDaysLeft(a.deadline);
+      const db = getDaysLeft(b.deadline);
       if (da === null && db === null) return 0;
       if (da === null) return 1;
       if (db === null) return -1;
@@ -32,10 +32,10 @@ export function useSaved() {
     const later: Opportunity[] = [];
 
     list.forEach((item) => {
-      const days = getDaysUntilDeadline(item.deadline);
-      if (days !== null && days <= 7) {
+      const days = getDaysLeft(item.deadline);
+      if (days !== null && days >= 0 && days <= 7) {
         thisWeek.push(item);
-      } else if (days !== null && days <= 30) {
+      } else if (days !== null && days > 7 && days <= 30) {
         thisMonth.push(item);
       } else {
         later.push(item);

@@ -1,12 +1,18 @@
 import json
 import sqlite3
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
 
 from app.config import PROJECT_ROOT, settings
 from app.schemas import Opportunity, StudentProfile
+from app.services.date_utils import (
+    get_days_left,
+    get_today_ist,
+    is_opportunity_expired,
+    normalize_deadline_for_db,
+)
 
 try:
     from supabase import Client, create_client
@@ -22,34 +28,8 @@ DEFAULT_DEMO_EMAILS = {
 }
 
 
-def get_days_until_deadline(deadline_str: Optional[str]) -> Optional[int]:
-    if not deadline_str:
-        return None
-    cleaned = str(deadline_str).strip()
-    if not cleaned or cleaned.lower() == "not specified":
-        return None
-    try:
-        d = date.fromisoformat(cleaned[:10])
-        return (d - date.today()).days
-    except ValueError:
-        return None
-
-
-def is_opportunity_expired(deadline_str: Optional[str]) -> bool:
-    days = get_days_until_deadline(deadline_str)
-    return days is not None and days < 0
-
-
-def normalize_deadline_for_db(deadline_str: Optional[str]) -> Optional[str]:
-    if not deadline_str:
-        return None
-    cleaned = str(deadline_str).strip()
-    if not cleaned or cleaned.lower() == "not specified":
-        return None
-    try:
-        return date.fromisoformat(cleaned[:10]).isoformat()
-    except ValueError:
-        return None
+# Re-export shared IST date helpers for callers
+get_days_until_deadline = get_days_left
 
 
 def _load_seed_json() -> tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -103,7 +83,7 @@ def _row_to_opportunity(row: Dict[str, Any]) -> Opportunity:
         deadline_str = "Not specified"
 
     date_checked_raw = row.get("date_checked") or elig_dict.get("dateChecked")
-    date_checked = str(date_checked_raw)[:10] if date_checked_raw else date.today().isoformat()
+    date_checked = str(date_checked_raw)[:10] if date_checked_raw else get_today_ist().isoformat()
     posted_str = str(row["posted_at"])[:10] if row.get("posted_at") else date_checked
     official_url = row.get("official_url") or row.get("source_url") or row.get("apply_url")
 
@@ -304,7 +284,7 @@ class DatabaseRepository:
 
             for o in opps:
                 deadline_db = normalize_deadline_for_db(o.get("deadline"))
-                date_checked = o.get("dateChecked") or date.today().isoformat()
+                date_checked = o.get("dateChecked") or get_today_ist().isoformat()
                 posted_str = o.get("postedAt") or date_checked
                 official_url = o.get("officialUrl") or o["applyUrl"]
                 elig = dict(o.get("eligibility", {}))
@@ -385,7 +365,7 @@ class DatabaseRepository:
             opp_rows = []
             for o in opps:
                 deadline_db = normalize_deadline_for_db(o.get("deadline"))
-                date_checked = o.get("dateChecked") or date.today().isoformat()
+                date_checked = o.get("dateChecked") or get_today_ist().isoformat()
                 posted_str = o.get("postedAt") or date_checked
                 official_url = o.get("officialUrl") or o["applyUrl"]
                 elig = dict(o.get("eligibility", {}))
@@ -707,7 +687,7 @@ class DatabaseRepository:
         self, opp: Opportunity, external_id: Optional[str] = None
     ) -> Opportunity:
         deadline_db = normalize_deadline_for_db(opp.deadline)
-        date_checked = opp.dateChecked or date.today().isoformat()
+        date_checked = opp.dateChecked or get_today_ist().isoformat()
         official_url = opp.officialUrl or opp.applyUrl
         elig_dict = opp.eligibility.model_dump()
         elig_dict["dateChecked"] = date_checked

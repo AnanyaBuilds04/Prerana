@@ -1,8 +1,9 @@
 from typing import List, Optional
 from fastapi import APIRouter, Header, HTTPException
 
-from app.database import db, get_days_until_deadline
+from app.database import db
 from app.schemas import NotificationItem, StudentProfile
+from app.services.date_utils import format_days_left_label, get_days_left
 from app.services.matching_service import evaluate_matches_batch
 
 router = APIRouter(prefix="/api", tags=["Saved, Applications & Notifications"])
@@ -85,20 +86,18 @@ def get_notifications(
         saved_ids = db.get_saved_ids(student.id)
         for opp_id in saved_ids:
             opp = opp_map.get(opp_id)
-            days = get_days_until_deadline(opp.deadline) if opp else None
+            days = get_days_left(opp.deadline) if opp else None
             if opp and days is not None and 0 <= days <= 7:
-                day_label = (
-                    "today"
-                    if days == 0
-                    else "tomorrow"
-                    if days == 1
-                    else f"in {days} days"
-                )
+                day_label = format_days_left_label(days)
                 notifs.append(
                     NotificationItem(
                         id=f"notif-deadline-{opp.id}",
                         title=f"Deadline Urgency: {opp.title}",
-                        message=f"Applications close {day_label}! Complete your submission on time.",
+                        message=(
+                            f"{day_label} ({opp.deadline})! Complete your submission on time."
+                            if days > 0
+                            else f"{day_label}! Complete your submission on time."
+                        ),
                         type="deadline",
                         opportunityId=opp.id,
                         timestamp="Just now",

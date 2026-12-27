@@ -1,5 +1,4 @@
 import re
-from datetime import date
 from typing import Any, Dict, List
 
 import httpx
@@ -8,6 +7,7 @@ from bs4 import BeautifulSoup
 from app.config import settings
 from app.database import db
 from app.schemas import EligibilityRules, IngestionCollectResponse, MandatoryFlags, Opportunity
+from app.services.date_utils import get_today_ist
 
 KNOWN_SKILLS = [
     "Python",
@@ -117,7 +117,7 @@ async def collect_from_remotive_api() -> IngestionCollectResponse:
 
         location = str(job.get("candidate_required_location") or "Remote (Global)").strip()
         salary = str(job.get("salary") or "").strip() or None
-        posted_date = date.today().isoformat()
+        posted_date = get_today_ist().isoformat()
 
         opp = Opportunity(
             id=f"opp-remotive-{ext_id or idx}",

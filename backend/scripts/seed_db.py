@@ -5,7 +5,6 @@ Keeps ml model/opportunities.csv separate as required.
 
 import json
 import sys
-from datetime import date, timedelta
 from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -13,6 +12,7 @@ PROJECT_ROOT = BACKEND_DIR.parent
 sys.path.insert(0, str(BACKEND_DIR))
 
 from app.database import DEFAULT_DEMO_EMAILS, db  # noqa: E402
+from app.services.date_utils import get_today_ist  # noqa: E402
 
 
 def sql_str(val: str | None) -> str:
@@ -80,7 +80,7 @@ ON CONFLICT (id) DO UPDATE SET
         )
 
     lines.append("-- Seed Opportunities")
-    today = date.today().isoformat()
+    today = get_today_ist().isoformat()
     for o in opportunities:
         raw_deadline = o.get("deadline")
         deadline_sql = (

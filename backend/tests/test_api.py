@@ -348,3 +348,171 @@ def test_spa_serving_and_api_404(client: TestClient, tmp_path: Path, monkeypatch
     missing_api = client.get("/api/does-not-exist")
     assert missing_api.status_code == 404
     assert missing_api.json()["detail"] == "Not Found"
+
+
+def test_ist_date_boundaries_and_labels():
+    from datetime import date, datetime, timezone
+
+    from app.services.date_utils import (
+        format_days_left_label,
+        get_days_left,
+        get_today_ist,
+        is_opportunity_expired,
+    )
+
+    # 18:29 UTC is 23:59 IST on the same date; 18:30 UTC crosses midnight into next day IST
+    assert get_today_ist(datetime(2026, 12, 27, 18, 29, 0, tzinfo=timezone.utc)) == date(
+        2026, 12, 27
+    )
+    assert get_today_ist(datetime(2026, 12, 27, 18, 30, 0, tzinfo=timezone.utc)) == date(
+        2026, 12, 28
+    )
+
+    today = date(2026, 12, 28)
+    assert get_days_left("2026-12-28", today=today) == 0
+    assert get_days_left("2026-12-29", today=today) == 1
+    assert get_days_left("2027-01-02", today=today) == 5
+    assert get_days_left("2026-12-27", today=today) == -1
+    assert get_days_left(None, today=today) is None
+    assert get_days_left("Not specified", today=today) is None
+
+    assert is_opportunity_expired("2026-12-27", today=today) is True
+    assert is_opportunity_expired("2026-12-28", today=today) is False
+    assert is_opportunity_expired(None, today=today) is False
+
+    assert format_days_left_label(0) == "Closes today"
+    assert format_days_left_label(1) == "1 day left"
+    assert format_days_left_label(5) == "5 days left"
+    assert format_days_left_label(-1) == "Expired"
+    assert format_days_left_label(None) == "Deadline not specified"
+
+
+def test_deadline_visibility_sorting_filtering_notifications_and_reminders(client: TestClient):
+    from datetime import timedelta
+
+    from app.database import db
+    from app.schemas import EligibilityRules, Opportunity
+    from app.services.date_utils import get_today_ist
+    from app.services.reminder_service import _build_reminder_email, send_daily_deadline_reminders
+
+    today_ist = get_today_ist()
+    posted = (today_ist - timedelta(days=2)).isoformat()
+
+    cases = [
+        ("opp-test-dl-today", "Today Closing Grant", today_ist.isoformat()),
+        ("opp-test-dl-7d", "Week Closing Fellowship", (today_ist + timedelta(days=7)).isoformat()),
+        ("opp-test-dl-8d", "Eight Day Hackathon", (today_ist + timedelta(days=8)).isoformat()),
+        ("opp-test-dl-expired", "Expired Internship", (today_ist - timedelta(days=1)).isoformat()),
+        ("opp-test-dl-missing", "Open Rolling Program", None),
+    ]
+
+    for opp_id, title, deadline in cases:
+        opp = Opportunity(
+            id=opp_id,
+            title=title,
+            organization="PRERANA Verification Org",
+            type="Internship",
+            mode="Remote",
+            location="India",
+            deadline=deadline,
+            postedAt=posted,
+            dateChecked=today_ist.isoformat(),
+            description=f"Test case {opp_id}",
+            benefits=["Certificate"],
+            applyUrl="https://example.org/apply",
+            officialUrl="https://example.org/apply",
+            skillsRequired=["Python"],
+            interestsTags=["AI / ML"],
+            eligibility=EligibilityRules(
+                years=[],
+                branches=[],
+                minCgpa=None,
+                experience="Not specified",
+            ),
+            stipendOrPrize="Not specified",
+            sourceName="test_suite",
+            sourceUrl="https://example.org/apply",
+            approvalStatus="pending",
+        )
+        db.insert_pending_opportunity(opp)
+        db.update_opportunity_approval(opp_id, "approved")
+
+    # 1. Public list hides expired and preserves real deadlines / None
+    all_opps = client.get("/api/opportunities").json()
+    by_id = {o["id"]: o for o in all_opps}
+    assert "opp-test-dl-expired" not in by_id
+    assert by_id["opp-test-dl-today"]["deadline"] == today_ist.isoformat()
+    assert by_id["opp-test-dl-7d"]["deadline"] == (today_ist + timedelta(days=7)).isoformat()
+    assert by_id["opp-test-dl-8d"]["deadline"] == (today_ist + timedelta(days=8)).isoformat()
+    assert by_id["opp-test-dl-missing"]["deadline"] == "Not specified"
+
+    # 2. Closing soon filter (0-7 days, nearest first) includes 0d and 7d only
+    within7 = client.get("/api/opportunities?deadline_within=7&sort=deadline").json()
+    within7_test_ids = [o["id"] for o in within7 if o["id"].startswith("opp-test-dl-")]
+    assert within7_test_ids == ["opp-test-dl-today", "opp-test-dl-7d"]
+
+    # 3. Sort by deadline places 0d < 7d < 8d < missing
+    sorted_all = client.get("/api/opportunities?sort=deadline").json()
+    sorted_test_ids = [o["id"] for o in sorted_all if o["id"].startswith("opp-test-dl-")]
+    assert sorted_test_ids == [
+        "opp-test-dl-today",
+        "opp-test-dl-7d",
+        "opp-test-dl-8d",
+        "opp-test-dl-missing",
+    ]
+
+    # 4. Notifications include 0d and 7d with expected labels, exclude 8d/expired/missing
+    headers = {"X-Profile-Id": "browser-ist-deadline-test"}
+    profile_res = client.put(
+        "/api/students/me",
+        headers=headers,
+        json={
+            "id": "browser-ist-deadline-test",
+            "name": "IST Test Student",
+            "email": "ist.student@example.com",
+            "branch": "Computer Science",
+            "degree": "B.Tech",
+            "year": 3,
+            "cgpa": 8.5,
+            "cgpaScale": "10",
+            "location": "Chennai",
+            "openToRemote": True,
+            "skills": ["Python"],
+            "interests": ["AI / ML"],
+            "careerGoal": "AI Research",
+            "preferredTypes": ["Internship"],
+            "experienceLevel": "Beginner",
+        },
+    )
+    assert profile_res.status_code == 200
+    for opp_id, _, _ in cases:
+        client.post(f"/api/saved/{opp_id}", headers=headers)
+
+    notifs = client.get("/api/notifications", headers=headers).json()
+    deadline_notifs = {
+        n["opportunityId"]: n["message"] for n in notifs if n.get("type") == "deadline"
+    }
+    assert "Closes today" in deadline_notifs.get("opp-test-dl-today", "")
+    assert "7 days left" in deadline_notifs.get("opp-test-dl-7d", "")
+    assert "opp-test-dl-8d" not in deadline_notifs
+    assert "opp-test-dl-expired" not in deadline_notifs
+    assert "opp-test-dl-missing" not in deadline_notifs
+
+    # 5. Daily reminders pick up 0d and 7d (inside 7-day window) and format IST labels
+    reminder_res = send_daily_deadline_reminders()
+    notified_test_ids = {
+        oid for oid in reminder_res.opportunitiesNotified if oid.startswith("opp-test-dl-")
+    }
+    assert notified_test_ids == {"opp-test-dl-today", "opp-test-dl-7d"}
+
+    student_profile = db.get_student_by_id("browser-ist-deadline-test")
+    assert student_profile is not None
+    urgent_opps = [
+        db.get_opportunity_by_id("opp-test-dl-today"),
+        db.get_opportunity_by_id("opp-test-dl-7d"),
+    ]
+    email_msg = _build_reminder_email(student_profile, [o for o in urgent_opps if o is not None])
+    email_body = email_msg.get_content()
+    assert "Closes today" in email_body
+    assert "7 days left" in email_body
+

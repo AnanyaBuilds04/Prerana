@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { Opportunity, FilterState } from '../types';
 import { fetchOpportunities } from '../api/opportunities';
-import { getDaysUntilDeadline, isDeadlineExpired } from '../lib/dates';
+import { getDaysLeft, isDeadlineExpired } from '../lib/dates';
 
 export function useOpportunities(initialFilters?: Partial<FilterState>) {
   const { opportunities, loadingOpportunities, profile, getMatch } = useApp();
@@ -69,12 +69,12 @@ export function useOpportunities(initialFilters?: Partial<FilterState>) {
   const closingSoon = useMemo(() => {
     return [...activeOpportunities]
       .filter((o) => {
-        const days = getDaysUntilDeadline(o.deadline);
+        const days = getDaysLeft(o.deadline);
         return days !== null && days >= 0 && days <= 7;
       })
       .sort((a, b) => {
-        const da = getDaysUntilDeadline(a.deadline) ?? 9999;
-        const db = getDaysUntilDeadline(b.deadline) ?? 9999;
+        const da = getDaysLeft(a.deadline) ?? 9999;
+        const db = getDaysLeft(b.deadline) ?? 9999;
         return da - db;
       });
   }, [activeOpportunities]);

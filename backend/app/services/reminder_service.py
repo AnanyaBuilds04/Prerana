@@ -1,12 +1,12 @@
 import smtplib
 import ssl
-from datetime import date
 from email.message import EmailMessage
 from typing import List
 
 from app.config import settings
-from app.database import db, get_days_until_deadline
+from app.database import db
 from app.schemas import Opportunity, ReminderTriggerResponse, StudentProfile
+from app.services.date_utils import format_days_left_label, get_days_left, get_today_ist
 
 
 def _build_reminder_email(
@@ -27,15 +27,10 @@ def _build_reminder_email(
         "",
     ]
     for opp in urgent_opps:
-        days = get_days_until_deadline(opp.deadline)
-        due_text = (
-            "Today"
-            if days == 0
-            else "Tomorrow"
-            if days == 1
-            else f"in {days} days ({opp.deadline})"
-        )
-        lines.append(f"- {opp.title} ({opp.organization}) — Closes {due_text}")
+        days = get_days_left(opp.deadline)
+        due_text = format_days_left_label(days)
+        deadline_suffix = f" ({opp.deadline})" if opp.deadline else ""
+        lines.append(f"- {opp.title} ({opp.organization}) — {due_text}{deadline_suffix}")
         lines.append(f"  Apply link: {opp.officialUrl or opp.applyUrl}")
         lines.append("")
 
@@ -69,7 +64,8 @@ def send_daily_deadline_reminders() -> ReminderTriggerResponse:
     Send daily deadline reminders for saved opportunities closing within REMINDER_WINDOW_DAYS.
     Checks deadline_reminder_logs so each (student, opportunity, date) is sent at most once per day.
     """
-    today_str = date.today().isoformat()
+    today_ist = get_today_ist()
+    today_str = today_ist.isoformat()
     students = db.list_students_with_email()
 
     if not students:
@@ -101,7 +97,7 @@ def send_daily_deadline_reminders() -> ReminderTriggerResponse:
             opp = opportunities.get(opp_id)
             if not opp:
                 continue
-            days = get_days_until_deadline(opp.deadline)
+            days = get_days_left(opp.deadline, today=today_ist)
             if days is not None and 0 <= days <= settings.REMINDER_WINDOW_DAYS:
                 if db.was_reminder_sent_today(student.id, opp_id, today_str):
                     total_skipped += 1

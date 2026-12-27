@@ -1,8 +1,9 @@
 from typing import List, Optional
 from fastapi import APIRouter, Header, HTTPException, Query
 
-from app.database import db, get_days_until_deadline, is_opportunity_expired
+from app.database import db
 from app.schemas import Opportunity
+from app.services.date_utils import get_days_left, is_opportunity_expired
 from app.services.matching_service import evaluate_matches_batch
 from app.services.nlp_service import terms_match
 
@@ -83,7 +84,7 @@ def list_opportunities(
                 max_days = 9999
         filtered_items = []
         for opp in items:
-            days = get_days_until_deadline(opp.deadline)
+            days = get_days_left(opp.deadline)
             if days is not None and 0 <= days <= max_days:
                 filtered_items.append(opp)
         items = filtered_items
@@ -99,13 +100,18 @@ def list_opportunities(
 
     if sort == "deadline":
         def _deadline_sort_key(opp: Opportunity):
-            days = get_days_until_deadline(opp.deadline)
+            days = get_days_left(opp.deadline)
             return (0, days) if days is not None else (1, 999999)
         items.sort(key=_deadline_sort_key)
     elif sort == "newest":
         items.sort(key=lambda o: (o.postedAt or o.dateChecked or ""), reverse=True)
     elif student and (not sort or sort == "match"):
         items.sort(key=lambda o: score_map.get(o.id, 0), reverse=True)
+    elif not sort or sort == "match":
+        def _default_deadline_sort_key(opp: Opportunity):
+            days = get_days_left(opp.deadline)
+            return (0, days) if days is not None else (1, 999999)
+        items.sort(key=_default_deadline_sort_key)
 
     return items
 

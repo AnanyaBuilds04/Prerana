@@ -5,7 +5,7 @@ import { Opportunity, MatchResult } from '../types';
 import { MatchScore } from './MatchScore';
 import { DeadlineBadge } from './DeadlineBadge';
 import { TypeChip, SkillChip } from './Chips';
-import { formatReadableDate, getDaysUntilDeadline } from '../lib/dates';
+import { formatReadableDate, getDaysLeft } from '../lib/dates';
 
 export interface OpportunityCardProps {
   opportunity: Opportunity;
@@ -37,7 +37,7 @@ export const OpportunityCard: React.FC<OpportunityCardProps> = ({
     }
   };
 
-  const daysRemaining = getDaysUntilDeadline(opportunity.deadline);
+  const daysRemaining = getDaysLeft(opportunity.deadline);
   const isUrgentDeadline =
     daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 3;
   const isClosingSoon =

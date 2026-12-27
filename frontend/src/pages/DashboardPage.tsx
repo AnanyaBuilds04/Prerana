@@ -212,19 +212,25 @@ export const DashboardPage: React.FC = () => {
             </Link>
           </div>
 
-          <div className="flex gap-4 overflow-x-auto pb-4 custom-scrollbar">
-            {closingSoon.slice(0, 5).map((opp) => (
-              <div key={opp.id} className="min-w-[300px] sm:min-w-[340px] flex-shrink-0">
-                <OpportunityCard
-                  opportunity={opp}
-                  match={getMatch(opp)}
-                  isSaved={savedIds.includes(opp.id)}
-                  isApplied={appliedIds.includes(opp.id)}
-                  onToggleSave={toggleSave}
-                />
-              </div>
-            ))}
-          </div>
+          {closingSoon.length === 0 ? (
+            <div className="bg-surface border border-sand rounded-2xl p-6 text-center text-sm text-muted-brown">
+              No deadlines in the next 7 days
+            </div>
+          ) : (
+            <div className="flex gap-4 overflow-x-auto pb-4 custom-scrollbar">
+              {closingSoon.slice(0, 5).map((opp) => (
+                <div key={opp.id} className="min-w-[300px] sm:min-w-[340px] flex-shrink-0">
+                  <OpportunityCard
+                    opportunity={opp}
+                    match={getMatch(opp)}
+                    isSaved={savedIds.includes(opp.id)}
+                    isApplied={appliedIds.includes(opp.id)}
+                    onToggleSave={toggleSave}
+                  />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Opportunities Recommended For You */}

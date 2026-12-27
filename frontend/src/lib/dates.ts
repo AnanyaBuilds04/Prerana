@@ -1,47 +1,77 @@
 /**
  * Date and deadline utility functions for PRERANA.
- * Uses real ISO dates (YYYY-MM-DD) or "Not specified" instead of relative offsets.
+ * Uses real ISO dates (YYYY-MM-DD) and today's calendar date in India (IST, UTC+05:30).
  */
 
-function parseLocalIsoDate(dateString?: string | null): Date | null {
+const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+const MS_PER_DAY = 1000 * 60 * 60 * 24;
+
+/**
+ * Returns today's calendar date in India Standard Time (IST, Asia/Kolkata) as a UTC midnight Date.
+ * Accepts an optional reference timestamp (ms since epoch) for deterministic testing.
+ */
+export function getTodayInIST(nowMs: number = Date.now()): Date {
+  const ist = new Date(nowMs + IST_OFFSET_MS);
+  return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()));
+}
+
+function parseIsoDateUtc(dateString?: string | null): Date | null {
   if (!dateString) return null;
-  const cleaned = dateString.trim();
+  const cleaned = String(dateString).trim();
   if (!cleaned || cleaned.toLowerCase() === 'not specified') return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(cleaned);
   if (!match) {
-    const parsed = new Date(cleaned);
-    return Number.isNaN(parsed.getTime()) ? null : parsed;
+    return null;
   }
   const year = Number(match[1]);
   const month = Number(match[2]) - 1;
   const day = Number(match[3]);
-  return new Date(year, month, day);
+  const dt = new Date(Date.UTC(year, month, day));
+  if (
+    dt.getUTCFullYear() !== year ||
+    dt.getUTCMonth() !== month ||
+    dt.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return dt;
 }
 
-export function getDaysUntilDeadline(deadline?: string | null): number | null {
-  const target = parseLocalIsoDate(deadline);
+/**
+ * Shared function returning whole calendar days left until deadline in India (IST).
+ * Returns null when deadline is missing or "Not specified".
+ */
+export function getDaysLeft(
+  deadline?: string | null,
+  nowMs: number = Date.now()
+): number | null {
+  const target = parseIsoDateUtc(deadline);
   if (!target) return null;
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const targetDay = new Date(target.getFullYear(), target.getMonth(), target.getDate());
-  return Math.round((targetDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  const todayIst = getTodayInIST(nowMs);
+  return Math.round((target.getTime() - todayIst.getTime()) / MS_PER_DAY);
 }
 
-export function isDeadlineExpired(deadline?: string | null): boolean {
-  const days = getDaysUntilDeadline(deadline);
+export const getDaysUntilDeadline = getDaysLeft;
+
+export function isDeadlineExpired(
+  deadline?: string | null,
+  nowMs: number = Date.now()
+): boolean {
+  const days = getDaysLeft(deadline, nowMs);
   return days !== null && days < 0;
 }
 
 export function formatReadableDate(dateString?: string | null): string {
-  if (!dateString || dateString.trim().toLowerCase() === 'not specified') {
+  if (!dateString || String(dateString).trim().toLowerCase() === 'not specified') {
     return 'Not specified';
   }
-  const d = parseLocalIsoDate(dateString);
-  if (!d) return dateString;
+  const d = parseIsoDateUtc(dateString);
+  if (!d) return String(dateString);
   return d.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
     year: 'numeric',
+    timeZone: 'UTC',
   });
 }
 
@@ -56,13 +86,16 @@ export interface DeadlineBadgeData {
   borderColor: string;
 }
 
-export function getDeadlineData(deadline?: string | null): DeadlineBadgeData {
-  const daysOffset = getDaysUntilDeadline(deadline);
+export function getDeadlineData(
+  deadline?: string | null,
+  nowMs: number = Date.now()
+): DeadlineBadgeData {
+  const daysLeft = getDaysLeft(deadline, nowMs);
 
-  if (daysOffset === null) {
+  if (daysLeft === null) {
     return {
-      text: 'Deadline: Not specified',
-      shortText: 'Not specified',
+      text: 'Deadline not specified',
+      shortText: 'Deadline not specified',
       urgency: 'unspecified',
       variant: 'muted',
       dotColor: 'bg-muted-brown/60',
@@ -72,10 +105,10 @@ export function getDeadlineData(deadline?: string | null): DeadlineBadgeData {
     };
   }
 
-  if (daysOffset < 0) {
+  if (daysLeft < 0) {
     return {
-      text: 'Applications closed',
-      shortText: 'Closed',
+      text: 'Expired',
+      shortText: 'Expired',
       urgency: 'closed',
       variant: 'muted',
       dotColor: 'bg-muted-brown/50',
@@ -85,10 +118,10 @@ export function getDeadlineData(deadline?: string | null): DeadlineBadgeData {
     };
   }
 
-  if (daysOffset === 0) {
+  if (daysLeft === 0) {
     return {
       text: 'Closes today',
-      shortText: 'Today',
+      shortText: 'Closes today',
       urgency: 'critical',
       variant: 'danger',
       dotColor: 'bg-terracotta animate-ping',
@@ -98,10 +131,10 @@ export function getDeadlineData(deadline?: string | null): DeadlineBadgeData {
     };
   }
 
-  if (daysOffset === 1) {
+  if (daysLeft === 1) {
     return {
-      text: 'Closes tomorrow',
-      shortText: 'Tomorrow',
+      text: '1 day left',
+      shortText: '1 day left',
       urgency: 'critical',
       variant: 'danger',
       dotColor: 'bg-terracotta',
@@ -111,10 +144,10 @@ export function getDeadlineData(deadline?: string | null): DeadlineBadgeData {
     };
   }
 
-  if (daysOffset <= 3) {
+  if (daysLeft <= 3) {
     return {
-      text: `Closes in ${daysOffset} days`,
-      shortText: `${daysOffset}d left`,
+      text: `${daysLeft} days left`,
+      shortText: `${daysLeft} days left`,
       urgency: 'critical',
       variant: 'danger',
       dotColor: 'bg-terracotta',
@@ -124,10 +157,10 @@ export function getDeadlineData(deadline?: string | null): DeadlineBadgeData {
     };
   }
 
-  if (daysOffset <= 7) {
+  if (daysLeft <= 7) {
     return {
-      text: `Closes in ${daysOffset} days`,
-      shortText: `${daysOffset}d left`,
+      text: `${daysLeft} days left`,
+      shortText: `${daysLeft} days left`,
       urgency: 'soon',
       variant: 'warning',
       dotColor: 'bg-amber-status',
@@ -138,8 +171,8 @@ export function getDeadlineData(deadline?: string | null): DeadlineBadgeData {
   }
 
   return {
-    text: `${daysOffset} days remaining`,
-    shortText: `${daysOffset}d left`,
+    text: `${daysLeft} days left`,
+    shortText: `${daysLeft} days left`,
     urgency: 'safe',
     variant: 'success',
     dotColor: 'bg-sage',
