@@ -9,12 +9,10 @@ import {
 } from '../../types';
 import { evaluateMatch } from '../../lib/matching';
 import { getDaysLeft, isDeadlineExpired } from '../../lib/dates';
-import { getOrCreateBrowserProfileId, resetBrowserProfileId } from '../client';
-
-const getProfileStorageKey = () => `prerana_student_profile_${getOrCreateBrowserProfileId()}`;
-const getSavedStorageKey = () => `prerana_saved_ids_${getOrCreateBrowserProfileId()}`;
-const getAppliedStorageKey = () => `prerana_applied_ids_${getOrCreateBrowserProfileId()}`;
-const getNotifsStorageKey = () => `prerana_notifications_${getOrCreateBrowserProfileId()}`;
+const getProfileStorageKey = () => 'prerana_mock_student_profile';
+const getSavedStorageKey = () => 'prerana_mock_saved_ids';
+const getAppliedStorageKey = () => 'prerana_mock_applied_ids';
+const getNotifsStorageKey = () => 'prerana_mock_notifications';
 
 // Helper to simulate network latency between 300ms and 700ms
 const delay = (ms?: number) =>
@@ -52,7 +50,7 @@ export class MockApiAdapter {
     await delay(400);
     const scopedProfile: StudentProfile = {
       ...profile,
-      id: getOrCreateBrowserProfileId(),
+      id: 'mock-student',
     };
     localStorage.setItem(getProfileStorageKey(), JSON.stringify(scopedProfile));
     return scopedProfile;
@@ -64,7 +62,7 @@ export class MockApiAdapter {
       rawProfiles.find((p) => p.id === personaId) || rawProfiles[0];
     const cloned = {
       ...(persona as unknown as StudentProfile),
-      id: getOrCreateBrowserProfileId(),
+      id: persona.id,
     };
     localStorage.setItem(getProfileStorageKey(), JSON.stringify(cloned));
     return cloned;
@@ -76,7 +74,6 @@ export class MockApiAdapter {
     localStorage.removeItem(getSavedStorageKey());
     localStorage.removeItem(getAppliedStorageKey());
     localStorage.removeItem(getNotifsStorageKey());
-    resetBrowserProfileId();
   }
 
   // Opportunities

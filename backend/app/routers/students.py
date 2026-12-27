@@ -1,60 +1,49 @@
 from typing import Optional
-from fastapi import APIRouter, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
+from app.auth import AuthenticatedUser, require_authenticated_user
 from app.database import db
 from app.schemas import StudentProfile
 
 router = APIRouter(prefix="/api/students", tags=["Students"])
 
 
-def _normalize_profile_id(x_profile_id: Optional[str]) -> Optional[str]:
-    if not x_profile_id:
-        return None
-    cleaned = x_profile_id.strip()
-    return cleaned or None
-
-
 @router.get("/me", response_model=Optional[StudentProfile])
 def get_current_student(
-    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+    user: AuthenticatedUser = Depends(require_authenticated_user),
 ) -> Optional[StudentProfile]:
-    """Return the student profile for this browser's profile ID, or None for new visitors."""
-    profile_id = _normalize_profile_id(x_profile_id)
-    if not profile_id:
-        return None
-    return db.get_student_by_id(profile_id)
+    """Return the profile belonging to the verified logged-in user, or None before onboarding."""
+    return db.get_student_by_id(user.id)
 
 
 @router.put("/me", response_model=StudentProfile)
 def update_current_student(
     profile: StudentProfile,
-    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+    user: AuthenticatedUser = Depends(require_authenticated_user),
 ) -> StudentProfile:
-    """Create or update the student profile scoped to this browser's profile ID."""
-    profile_id = _normalize_profile_id(x_profile_id)
-    if profile_id:
-        profile.id = profile_id
-    return db.upsert_current_student(profile, is_demo=False)
+    """Create or update only the authenticated user's profile; never trusts frontend-supplied IDs."""
+    scoped_profile = profile.model_copy(
+        update={
+            "id": user.id,
+            "email": profile.email or user.email,
+        }
+    )
+    return db.upsert_current_student(scoped_profile, is_demo=False)
 
 
-@router.post("/demo/{persona_id}", response_model=StudentProfile)
-def load_demo_student(
-    persona_id: str = "demo-ananya",
-    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
-) -> StudentProfile:
-    """Clone a demo persona into this browser's own profile ID (only on explicit demo action)."""
-    profile_id = _normalize_profile_id(x_profile_id)
-    student = db.activate_demo_student(persona_id, browser_profile_id=profile_id)
+@router.get("/demo/{persona_id}", response_model=StudentProfile)
+def get_demo_student_template(persona_id: str = "demo-ananya") -> StudentProfile:
+    """Return a read-only demo persona without modifying any database accounts."""
+    student = db.get_demo_persona(persona_id)
     if not student:
         raise HTTPException(status_code=404, detail=f"Demo persona '{persona_id}' not found")
     return student
 
 
 @router.post("/reset")
-def reset_demo_profile(
-    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+def reset_authenticated_student(
+    user: AuthenticatedUser = Depends(require_authenticated_user),
 ) -> dict:
-    """Clear only this browser's profile and its saved/applied selections."""
-    profile_id = _normalize_profile_id(x_profile_id)
-    db.reset_current_student(profile_id=profile_id)
+    """Delete only the verified authenticated user's own profile and saved/applied items."""
+    db.reset_current_student(profile_id=user.id)
     return {"status": "reset"}

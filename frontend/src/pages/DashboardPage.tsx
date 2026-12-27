@@ -20,6 +20,8 @@ import { OpportunityCardSkeleton, EmptyState } from '../components/FeedbackAndMo
 
 export const DashboardPage: React.FC = () => {
   const {
+    isDemo,
+    exitDemoMode,
     profile,
     loadingProfile,
     lastRankUpdateBanner,
@@ -52,6 +54,33 @@ export const DashboardPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-cream pb-24 pt-6">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+        {/* Isolated Demo Preview Banner */}
+        {isDemo && (
+          <div className="p-3.5 rounded-2xl bg-amber-status/10 border border-amber-status/30 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs text-deep-brown">
+              <Sparkles className="w-4 h-4 text-amber-status-dark flex-shrink-0" />
+              <span>
+                <strong>Demo Preview Mode:</strong> Changes here never affect real accounts.
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Link
+                to="/signup"
+                className="px-3 py-1.5 rounded-lg bg-warm-brown text-white text-xs font-bold hover:bg-warm-brown-hover"
+              >
+                Create Account
+              </Link>
+              <button
+                type="button"
+                onClick={exitDemoMode}
+                className="px-3 py-1.5 rounded-lg bg-surface border border-sand text-xs font-semibold text-deep-brown hover:border-warm-brown"
+              >
+                Exit Demo
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Dynamic Match Rank Shift Banner */}
         {lastRankUpdateBanner && (
           <div className="p-4 rounded-2xl bg-warm-brown/10 border border-warm-brown/30 flex items-center justify-between gap-4 animate-slide-up">

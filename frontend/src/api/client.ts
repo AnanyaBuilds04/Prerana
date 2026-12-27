@@ -1,24 +1,4 @@
-/**
- * PRERANA REST API Client & Contract Definition
- * 
- * REST API Contract (Pydantic / FastAPI Ready):
- * ============================================================================
- * GET    /api/opportunities?q=&type=&mode=&location=&skills=&min_match=&deadline_within=&sort=
- * GET    /api/opportunities/{id}
- * GET    /api/students/me
- * PUT    /api/students/me
- * GET    /api/matches?student_id=
- *        -> [{opportunity_id, score, band, criteria_met, criteria_total, criteria[], matched_skills[], missing_skills[], ai_summary}]
- * GET    /api/matches/{opportunity_id}
- *        -> MatchResult (full criteria, breakdown, what-ifs)
- * POST   /api/saved/{opportunity_id}
- * DELETE /api/saved/{opportunity_id}
- * GET    /api/saved
- * POST   /api/applications/{opportunity_id}
- * GET    /api/applications
- * GET    /api/notifications
- * ============================================================================
- */
+import { getAccessToken } from '../lib/supabase';
 
 const rawApiBaseUrl = import.meta.env.VITE_API_BASE_URL as string | undefined;
 
@@ -34,49 +14,26 @@ export const USE_MOCK =
     ? import.meta.env.VITE_USE_MOCK === 'true' || import.meta.env.VITE_USE_MOCK === true
     : true;
 
-export const STORAGE_KEY_PROFILE_ID = 'prerana_profile_id';
-
-const LEGACY_DEMO_KEYS = [
+const LEGACY_LOCAL_KEYS = [
+  'prerana_profile_id',
   'prerana_student_profile',
   'prerana_saved_ids',
   'prerana_applied_ids',
   'prerana_notifications',
 ];
 
-function generateProfileId(): string {
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return `stu-${crypto.randomUUID()}`;
-  }
-  return `stu-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
 export function clearLegacyDemoStorage(): void {
   if (typeof window === 'undefined' || !window.localStorage) return;
-  LEGACY_DEMO_KEYS.forEach((k) => window.localStorage.removeItem(k));
+  LEGACY_LOCAL_KEYS.forEach((k) => window.localStorage.removeItem(k));
 }
 
-export function getOrCreateBrowserProfileId(): string {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return 'stu-ssr';
-  }
-  let existing = window.localStorage.getItem(STORAGE_KEY_PROFILE_ID);
-  if (!existing || !existing.trim()) {
-    // Clear any pre-existing un-scoped demo data from older builds
-    clearLegacyDemoStorage();
-    existing = generateProfileId();
-    window.localStorage.setItem(STORAGE_KEY_PROFILE_ID, existing);
-  }
-  return existing;
-}
+export class ApiError extends Error {
+  status: number;
 
-export function resetBrowserProfileId(): string {
-  if (typeof window === 'undefined' || !window.localStorage) {
-    return 'stu-ssr';
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
   }
-  clearLegacyDemoStorage();
-  const nextId = generateProfileId();
-  window.localStorage.setItem(STORAGE_KEY_PROFILE_ID, nextId);
-  return nextId;
 }
 
 const DEFAULT_TIMEOUT_MS = 25000;
@@ -86,7 +43,7 @@ export async function apiClient<T>(
   options: RequestInit = {}
 ): Promise<T> {
   const url = `${API_BASE_URL}${endpoint}`;
-  const profileId = getOrCreateBrowserProfileId();
+  const token = await getAccessToken();
   const controller = new AbortController();
   const externalSignal = options.signal;
   let timedOut = false;
@@ -105,27 +62,42 @@ export async function apiClient<T>(
     controller.abort();
   }, DEFAULT_TIMEOUT_MS);
 
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    ...(options.headers as Record<string, string> | undefined),
+  };
+
+  if (token && !headers.Authorization) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
   try {
     const response = await fetch(url, {
       ...options,
       signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        'X-Profile-Id': profileId,
-        ...options.headers,
-      },
+      headers,
     });
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`API Error [${response.status}]: ${errorText || response.statusText}`);
+      let detail = errorText || response.statusText;
+      try {
+        const parsed = JSON.parse(errorText);
+        if (parsed && typeof parsed.detail === 'string') {
+          detail = parsed.detail;
+        }
+      } catch {
+        // ignore non-JSON body
+      }
+      throw new ApiError(response.status, detail);
     }
 
     return (await response.json()) as Promise<T>;
   } catch (err) {
     if (timedOut) {
-      throw new Error(
+      throw new ApiError(
+        408,
         'Request timed out while waiting for the server. Please click Retry.'
       );
     }

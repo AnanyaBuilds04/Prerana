@@ -16,7 +16,7 @@ import { OpportunityCard } from '../components/OpportunityCard';
 import { getDeadlineData } from '../lib/dates';
 
 export const LandingPage: React.FC = () => {
-  const { loadDemoUser, opportunities, getMatch } = useApp();
+  const { authUser, isDemo, loadDemoUser, opportunities, getMatch } = useApp();
   const navigate = useNavigate();
 
   const handleDemoClick = async () => {
@@ -56,18 +56,37 @@ export const LandingPage: React.FC = () => {
 
               {/* Main CTAs */}
               <div className="flex flex-wrap items-center gap-4 pt-2">
-                <Link
-                  to="/onboarding"
-                  className="px-7 py-3.5 rounded-2xl bg-warm-brown text-white text-sm font-bold hover:bg-warm-brown-hover transition-all shadow-warm hover:shadow-warm-md flex items-center gap-2"
-                >
-                  <span>Create Your Profile</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
+                {authUser && !isDemo ? (
+                  <Link
+                    to="/dashboard"
+                    className="px-7 py-3.5 rounded-2xl bg-warm-brown text-white text-sm font-bold hover:bg-warm-brown-hover transition-all shadow-warm hover:shadow-warm-md flex items-center gap-2"
+                  >
+                    <span>Go to Dashboard</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                ) : (
+                  <>
+                    <Link
+                      to="/signup"
+                      className="px-7 py-3.5 rounded-2xl bg-warm-brown text-white text-sm font-bold hover:bg-warm-brown-hover transition-all shadow-warm hover:shadow-warm-md flex items-center gap-2"
+                    >
+                      <span>Create Free Account</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
+
+                    <Link
+                      to="/login"
+                      className="px-6 py-3.5 rounded-2xl bg-surface border border-sand hover:border-warm-brown/60 text-deep-brown text-sm font-bold transition-all shadow-warm-sm"
+                    >
+                      Log In
+                    </Link>
+                  </>
+                )}
 
                 <button
                   type="button"
                   onClick={handleDemoClick}
-                  className="px-6 py-3.5 rounded-2xl bg-surface border border-sand hover:border-warm-brown/60 text-deep-brown text-sm font-bold transition-all shadow-warm-sm flex items-center gap-2"
+                  className="px-6 py-3.5 rounded-2xl bg-beige/60 border border-sand hover:border-warm-brown/60 text-deep-brown text-sm font-bold transition-all shadow-warm-sm flex items-center gap-2"
                 >
                   <Sparkles className="w-4 h-4 text-warm-brown" />
                   <span>Try Demo Profile</span>

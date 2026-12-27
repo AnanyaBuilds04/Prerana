@@ -1,83 +1,72 @@
-from typing import List, Optional
-from fastapi import APIRouter, Header, HTTPException
+from typing import List
+from fastapi import APIRouter, Depends, HTTPException, status
 
+from app.auth import AuthenticatedUser, require_authenticated_user
 from app.database import db
-from app.schemas import NotificationItem, StudentProfile
+from app.schemas import NotificationItem
 from app.services.date_utils import format_days_left_label, get_days_left
 from app.services.matching_service import evaluate_matches_batch
 
 router = APIRouter(prefix="/api", tags=["Saved, Applications & Notifications"])
 
 
-def _get_student_from_header(x_profile_id: Optional[str]) -> Optional[StudentProfile]:
-    if not x_profile_id or not x_profile_id.strip():
-        return None
-    return db.get_student_by_id(x_profile_id.strip())
-
-
-def _require_student_id(x_profile_id: Optional[str]) -> str:
-    student = _get_student_from_header(x_profile_id)
-    if not student:
-        raise HTTPException(status_code=404, detail="No active student profile")
-    return student.id
+def _ensure_student_profile_exists(user_id: str) -> None:
+    if not db.get_student_by_id(user_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Please complete onboarding before saving or applying to opportunities.",
+        )
 
 
 @router.get("/saved", response_model=List[str])
 def get_saved_opportunity_ids(
-    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+    user: AuthenticatedUser = Depends(require_authenticated_user),
 ) -> List[str]:
-    student = _get_student_from_header(x_profile_id)
-    if not student:
-        return []
-    return db.get_saved_ids(student.id)
+    return db.get_saved_ids(user.id)
 
 
 @router.post("/saved/{opportunity_id}", response_model=List[str])
 def save_opportunity(
     opportunity_id: str,
-    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+    user: AuthenticatedUser = Depends(require_authenticated_user),
 ) -> List[str]:
-    student_id = _require_student_id(x_profile_id)
+    _ensure_student_profile_exists(user.id)
     if not db.get_opportunity_by_id(opportunity_id):
         raise HTTPException(status_code=404, detail="Opportunity not found")
-    return db.save_opportunity(student_id, opportunity_id)
+    return db.save_opportunity(user.id, opportunity_id)
 
 
 @router.delete("/saved/{opportunity_id}", response_model=List[str])
 def unsave_opportunity(
     opportunity_id: str,
-    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+    user: AuthenticatedUser = Depends(require_authenticated_user),
 ) -> List[str]:
-    student_id = _require_student_id(x_profile_id)
-    return db.unsave_opportunity(student_id, opportunity_id)
+    return db.unsave_opportunity(user.id, opportunity_id)
 
 
 @router.get("/applications", response_model=List[str])
 def get_applied_opportunity_ids(
-    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+    user: AuthenticatedUser = Depends(require_authenticated_user),
 ) -> List[str]:
-    student = _get_student_from_header(x_profile_id)
-    if not student:
-        return []
-    return db.get_applied_ids(student.id)
+    return db.get_applied_ids(user.id)
 
 
 @router.post("/applications/{opportunity_id}", response_model=List[str])
 def apply_opportunity(
     opportunity_id: str,
-    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+    user: AuthenticatedUser = Depends(require_authenticated_user),
 ) -> List[str]:
-    student_id = _require_student_id(x_profile_id)
+    _ensure_student_profile_exists(user.id)
     if not db.get_opportunity_by_id(opportunity_id):
         raise HTTPException(status_code=404, detail="Opportunity not found")
-    return db.apply_opportunity(student_id, opportunity_id)
+    return db.apply_opportunity(user.id, opportunity_id)
 
 
 @router.get("/notifications", response_model=List[NotificationItem])
 def get_notifications(
-    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+    user: AuthenticatedUser = Depends(require_authenticated_user),
 ) -> List[NotificationItem]:
-    student = _get_student_from_header(x_profile_id)
+    student = db.get_student_by_id(user.id)
     opportunities = db.list_opportunities(approval_status="approved")
     opp_map = {o.id: o for o in opportunities}
     notifs: List[NotificationItem] = []
@@ -123,11 +112,11 @@ def get_notifications(
 
     notifs.append(
         NotificationItem(
-            id="notif-welcome",
-            title="Welcome to PRERANA",
-            message="FastAPI + ML matching engine connected. Deadlines and reminders are active.",
+            id="notif-sys-live",
+            title="Live matching and eligibility active",
+            message="All approved opportunities are live-scored against your account profile and real deadlines.",
             type="system",
-            timestamp="1 day ago",
+            timestamp="Today",
             read=True,
         )
     )

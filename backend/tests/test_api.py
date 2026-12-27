@@ -17,11 +17,36 @@ from app.services.nlp_service import canonicalize_terms_for_ml, terms_match  # n
 @pytest.fixture(scope="module")
 def client(tmp_path_factory):
     test_db = tmp_path_factory.mktemp("data") / "test_prerna.db"
+    from fastapi import HTTPException, status
+    import app.auth as auth_module
     from app.config import settings
     from app.database import db
 
+    token_map = {
+        "token-alice": auth_module.AuthenticatedUser(id="uid-alice", email="alice@college.edu"),
+        "token-bob": auth_module.AuthenticatedUser(id="uid-bob", email="bob@college.edu"),
+        "token-lifecycle": auth_module.AuthenticatedUser(id="uid-lifecycle", email="student.test@example.com"),
+        "token-ml": auth_module.AuthenticatedUser(id="uid-ml", email="ml@college.edu"),
+        "token-filter": auth_module.AuthenticatedUser(id="uid-filter", email="filter@college.edu"),
+        "token-saved": auth_module.AuthenticatedUser(id="uid-saved", email="saved@college.edu"),
+        "token-reminder": auth_module.AuthenticatedUser(id="uid-reminder", email="real.student@gmail.com"),
+        "token-ist": auth_module.AuthenticatedUser(id="uid-ist-deadline-test", email="ist.student@example.com"),
+    }
+
+    def fake_verify_token(token: str):
+        user = token_map.get(token)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired authentication token",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+        return user
+
+    orig_verify = auth_module.verify_supabase_token
     orig_url = settings.SUPABASE_URL
     orig_key = settings.SUPABASE_SERVICE_ROLE_KEY
+    auth_module.verify_supabase_token = fake_verify_token
     settings.SUPABASE_URL = "https://your-project-ref.supabase.co"
     settings.SUPABASE_SERVICE_ROLE_KEY = "your-supabase-service-role-key"
     db.sqlite_path = test_db
@@ -31,8 +56,33 @@ def client(tmp_path_factory):
         with TestClient(app) as c:
             yield c
     finally:
+        auth_module.verify_supabase_token = orig_verify
         settings.SUPABASE_URL = orig_url
         settings.SUPABASE_SERVICE_ROLE_KEY = orig_key
+
+
+def _auth_header(token: str) -> dict:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _base_profile(name: str, branch: str = "AI & Data Science", skills=None) -> dict:
+    return {
+        "id": "client-supplied-ignored-id",
+        "name": name,
+        "email": None,
+        "branch": branch,
+        "degree": "B.Tech",
+        "year": 2,
+        "cgpa": 8.4,
+        "cgpaScale": "10",
+        "location": "Bengaluru",
+        "openToRemote": True,
+        "skills": skills or ["Python", "Machine Learning"],
+        "interests": ["AI / ML", "Research"],
+        "careerGoal": "Research Internships",
+        "preferredTypes": ["Internship", "Research"],
+        "experienceLevel": "Intermediate",
+    }
 
 
 def test_health_and_ml_loaded(client: TestClient):
@@ -82,69 +132,108 @@ def test_nlp_related_terms_matching():
     )
 
 
-def test_new_visitor_has_no_profile_and_browsers_are_isolated(client: TestClient):
-    # Without profile ID or with a brand-new browser profile ID, /me must be null
-    assert client.get("/api/students/me").json() is None
-    browser_a = {"X-Profile-Id": "browser-test-a"}
-    browser_b = {"X-Profile-Id": "browser-test-b"}
-    assert client.get("/api/students/me", headers=browser_a).json() is None
-    assert client.get("/api/saved", headers=browser_a).json() == []
-    assert client.get("/api/applications", headers=browser_a).json() == []
+def test_auth_required_two_account_isolation_and_demo_separation(client: TestClient):
+    # 1. Private routes require valid Supabase token and reject spoofed headers / invalid tokens
+    for method, path in [
+        ("GET", "/api/students/me"),
+        ("GET", "/api/saved"),
+        ("GET", "/api/applications"),
+        ("GET", "/api/notifications"),
+        ("GET", "/api/matches"),
+        ("GET", "/api/reminders/status"),
+    ]:
+        assert client.request(method, path).status_code == 401
+        assert client.request(method, path, headers={"X-Profile-Id": "uid-alice"}).status_code == 401
+        assert client.request(method, path, headers={"Authorization": "Bearer forged-token"}).status_code == 401
 
-    # Browser A clicks "Try Demo Profile"
-    demo_res = client.post("/api/students/demo/demo-ananya", headers=browser_a)
-    assert demo_res.status_code == 200
-    assert demo_res.json()["id"] == "browser-test-a"
-    client.post("/api/saved/opp-jncasr-srfp-2027", headers=browser_a)
+    # Public routes still work without login
+    public_opps = client.get("/api/opportunities")
+    assert public_opps.status_code == 200
+    assert len(public_opps.json()) >= 20
 
-    # Browser B must still have NO profile and NO saved items
-    assert client.get("/api/students/me", headers=browser_b).json() is None
-    assert client.get("/api/saved", headers=browser_b).json() == []
+    # 2. Newly signed-up Account A (Alice) & Account B (Bob) start with empty profiles/saved/applied
+    alice = _auth_header("token-alice")
+    bob = _auth_header("token-bob")
+    assert client.get("/api/students/me", headers=alice).json() is None
+    assert client.get("/api/students/me", headers=bob).json() is None
+    assert client.get("/api/saved", headers=alice).json() == []
+    assert client.get("/api/saved", headers=bob).json() == []
 
-    # Browser B creates its own custom profile
-    custom_b = dict(demo_res.json())
-    custom_b["id"] = "browser-test-b"
-    custom_b["name"] = "Browser B Student"
-    put_b = client.put("/api/students/me", json=custom_b, headers=browser_b)
+    # Account A completes onboarding (even if payload attempts spoofed id, backend enforces uid-alice)
+    alice_payload = _base_profile("Alice Menon", branch="Computer Science")
+    alice_payload["id"] = "uid-bob"
+    put_a = client.put("/api/students/me", json=alice_payload, headers=alice)
+    assert put_a.status_code == 200
+    assert put_a.json()["id"] == "uid-alice"
+    assert put_a.json()["email"] == "alice@college.edu"
+
+    client.post("/api/saved/opp-jncasr-srfp-2027", headers=alice)
+    client.post("/api/applications/opp-jncasr-srfp-2027", headers=alice)
+
+    # Account B cannot see Alice's profile, saved items, applications, notifications, or matches
+    assert client.get("/api/students/me", headers=bob).json() is None
+    assert client.get("/api/saved", headers=bob).json() == []
+    assert client.get("/api/applications", headers=bob).json() == []
+    assert client.get("/api/matches?student_id=uid-alice", headers=bob).json() == []
+
+    # Account B completes onboarding with its own profile & saved item
+    bob_payload = _base_profile("Bob Verma", branch="Mechanical Engineering", skills=["CAD", "MATLAB"])
+    bob_payload["id"] = "uid-alice"
+    put_b = client.put("/api/students/me", json=bob_payload, headers=bob)
     assert put_b.status_code == 200
-    assert put_b.json()["id"] == "browser-test-b"
+    assert put_b.json()["id"] == "uid-bob"
+    assert put_b.json()["email"] == "bob@college.edu"
+    client.post("/api/saved/opp-aicte-pragati-2026", headers=bob)
 
-    # Browser A still sees Ananya Rao and its saved item; Browser B sees Browser B Student and empty saved
-    assert client.get("/api/students/me", headers=browser_a).json()["name"] == "Ananya Rao"
-    assert client.get("/api/saved", headers=browser_a).json() == ["opp-jncasr-srfp-2027"]
-    assert client.get("/api/students/me", headers=browser_b).json()["name"] == "Browser B Student"
-    assert client.get("/api/saved", headers=browser_b).json() == []
+    # Verify strict data isolation both ways
+    assert client.get("/api/students/me", headers=alice).json()["name"] == "Alice Menon"
+    assert client.get("/api/saved", headers=alice).json() == ["opp-jncasr-srfp-2027"]
+    assert client.get("/api/applications", headers=alice).json() == ["opp-jncasr-srfp-2027"]
 
-    # Resetting Browser A clears Browser A only
-    client.post("/api/students/reset", headers=browser_a)
-    assert client.get("/api/students/me", headers=browser_a).json() is None
-    assert client.get("/api/saved", headers=browser_a).json() == []
-    assert client.get("/api/students/me", headers=browser_b).json()["name"] == "Browser B Student"
+    assert client.get("/api/students/me", headers=bob).json()["name"] == "Bob Verma"
+    assert client.get("/api/saved", headers=bob).json() == ["opp-aicte-pragati-2026"]
+    assert client.get("/api/applications", headers=bob).json() == []
+
+    # Bob cannot remove Alice's saved item
+    client.delete("/api/saved/opp-jncasr-srfp-2027", headers=bob)
+    assert client.get("/api/saved", headers=alice).json() == ["opp-jncasr-srfp-2027"]
+
+    # 3. Demo Preview endpoints stay separate & never modify Alice or Bob's DB rows
+    demo_tpl = client.get("/api/students/demo/demo-ananya")
+    assert demo_tpl.status_code == 200
+    demo_matches = client.post("/api/matches/demo", json=demo_tpl.json())
+    assert demo_matches.status_code == 200
+    assert len(demo_matches.json()) >= 20
+    assert client.get("/api/students/me", headers=alice).json()["name"] == "Alice Menon"
+    assert client.get("/api/students/me", headers=bob).json()["name"] == "Bob Verma"
+
+    # Resetting Account A clears ONLY Alice's profile & saves
+    client.post("/api/students/reset", headers=alice)
+    assert client.get("/api/students/me", headers=alice).json() is None
+    assert client.get("/api/saved", headers=alice).json() == []
+    assert client.get("/api/students/me", headers=bob).json()["name"] == "Bob Verma"
+    assert client.get("/api/saved", headers=bob).json() == ["opp-aicte-pragati-2026"]
 
 
 def test_student_lifecycle_and_email_field(client: TestClient):
-    headers = {"X-Profile-Id": "browser-lifecycle"}
-    res = client.post("/api/students/demo/demo-ananya", headers=headers)
-    assert res.status_code == 200
-    student = res.json()
-    assert student["id"] == "browser-lifecycle"
-
-    # Update email & skill with abbreviation "ML"
-    updated = dict(student)
-    updated["email"] = "student.test@example.edu"
-    updated["skills"] = ["Python", "ML", "SQL", "React"]
-    put_res = client.put("/api/students/me", json=updated, headers=headers)
+    headers = _auth_header("token-lifecycle")
+    payload = _base_profile("Lifecycle Student")
+    payload["email"] = "student.test@example.com"
+    payload["skills"] = ["Python", "ML", "SQL", "React"]
+    put_res = client.put("/api/students/me", json=payload, headers=headers)
     assert put_res.status_code == 200
-    assert put_res.json()["email"] == "student.test@example.edu"
+    assert put_res.json()["id"] == "uid-lifecycle"
+    assert put_res.json()["email"] == "student.test@example.com"
 
     me_res = client.get("/api/students/me", headers=headers)
     assert me_res.status_code == 200
-    assert me_res.json()["email"] == "student.test@example.edu"
+    assert me_res.json()["email"] == "student.test@example.com"
 
 
 def test_ml_probability_score_and_eligibility_rules(client: TestClient):
-    headers = {"X-Profile-Id": "browser-ml-test"}
-    client.post("/api/students/demo/demo-ananya", headers=headers)
+    headers = _auth_header("token-ml")
+    demo_tpl = client.get("/api/students/demo/demo-ananya").json()
+    client.put("/api/students/me", json=demo_tpl, headers=headers)
 
     # Check matches endpoint
     res = client.get("/api/matches", headers=headers)
@@ -184,8 +273,9 @@ def test_ml_probability_score_and_eligibility_rules(client: TestClient):
 
 
 def test_opportunities_filters_real_dates_and_expired_hidden(client: TestClient):
-    headers = {"X-Profile-Id": "browser-opp-filter"}
-    client.post("/api/students/demo/demo-ananya", headers=headers)
+    headers = _auth_header("token-filter")
+    demo_tpl = client.get("/api/students/demo/demo-ananya").json()
+    client.put("/api/students/me", json=demo_tpl, headers=headers)
     res = client.get(
         "/api/opportunities?skills=ML&type=Research",
         headers=headers,
@@ -227,8 +317,9 @@ def test_opportunities_filters_real_dates_and_expired_hidden(client: TestClient)
 
 
 def test_saved_applications_and_notifications(client: TestClient):
-    headers = {"X-Profile-Id": "browser-saved-test"}
-    client.post("/api/students/demo/demo-ananya", headers=headers)
+    headers = _auth_header("token-saved")
+    demo_tpl = client.get("/api/students/demo/demo-ananya").json()
+    client.put("/api/students/me", json=demo_tpl, headers=headers)
 
     saved = client.post("/api/saved/opp-aicte-pragati-2026", headers=headers)
     assert saved.status_code == 200
@@ -248,23 +339,28 @@ def test_saved_applications_and_notifications(client: TestClient):
 
 
 def test_daily_reminders_deduplication(client: TestClient):
-    headers = {"X-Profile-Id": "browser-reminder-test"}
-    demo = client.post("/api/students/demo/demo-ananya", headers=headers).json()
+    headers = _auth_header("token-reminder")
+    demo = client.get("/api/students/demo/demo-ananya").json()
     demo["email"] = "real.student@gmail.com"
     client.put("/api/students/me", json=demo, headers=headers)
     client.post("/api/saved/opp-aicte-pragati-2026", headers=headers)
 
-    first = client.post("/api/reminders/send-daily")
+    first = client.post("/api/reminders/send-daily", headers=headers)
     assert first.status_code == 200
     first_data = first.json()
     assert first_data["sentCount"] >= 0
 
     # Calling a second time on the same day must skip duplicates and send 0 for the same items
-    second = client.post("/api/reminders/send-daily")
+    second = client.post("/api/reminders/send-daily", headers=headers)
     assert second.status_code == 200
     second_data = second.json()
     assert second_data["sentCount"] == 0
     assert second_data["skippedDuplicates"] >= 1
+
+    # Reminders status is scoped to the authenticated user's own logs
+    status_res = client.get("/api/reminders/status", headers=headers)
+    assert status_res.status_code == 200
+    assert all(log["student_id"] == "uid-reminder" for log in status_res.json()["recentLogs"])
 
 
 def test_ingestion_collect_dedup_and_approval_flow(client: TestClient):
@@ -463,12 +559,12 @@ def test_deadline_visibility_sorting_filtering_notifications_and_reminders(clien
     ]
 
     # 4. Notifications include 0d and 7d with expected labels, exclude 8d/expired/missing
-    headers = {"X-Profile-Id": "browser-ist-deadline-test"}
+    headers = _auth_header("token-ist")
     profile_res = client.put(
         "/api/students/me",
         headers=headers,
         json={
-            "id": "browser-ist-deadline-test",
+            "id": "uid-ist-deadline-test",
             "name": "IST Test Student",
             "email": "ist.student@example.com",
             "branch": "Computer Science",
@@ -506,7 +602,7 @@ def test_deadline_visibility_sorting_filtering_notifications_and_reminders(clien
     }
     assert notified_test_ids == {"opp-test-dl-today", "opp-test-dl-7d"}
 
-    student_profile = db.get_student_by_id("browser-ist-deadline-test")
+    student_profile = db.get_student_by_id("uid-ist-deadline-test")
     assert student_profile is not None
     urgent_opps = [
         db.get_opportunity_by_id("opp-test-dl-today"),

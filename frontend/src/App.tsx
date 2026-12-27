@@ -1,11 +1,12 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/Navbar';
 import { ToastContainer } from './components/FeedbackAndModals';
 
 // Pages
 import { LandingPage } from './pages/LandingPage';
+import { AuthPage } from './pages/AuthPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { OpportunitiesPage } from './pages/OpportunitiesPage';
@@ -15,23 +16,48 @@ import { ProfilePage } from './pages/ProfilePage';
 import { HowItMatchesPage } from './pages/HowItMatchesPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
+const FullPageLoader: React.FC = () => (
+  <div className="min-h-screen bg-cream flex items-center justify-center">
+    <div className="w-8 h-8 border-3 border-sand border-t-warm-brown rounded-full animate-spin" />
+  </div>
+);
+
 /**
- * Route protection wrapper:
- * Redirects to /onboarding if no student profile has been created or loaded.
+ * Requires an authenticated Supabase session (or explicit separate Demo Preview).
+ * For real users who haven't created a student profile yet, redirects to /onboarding.
  */
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { profile, loadingProfile } = useApp();
+  const { authUser, loadingAuth, isDemo, profile, loadingProfile } = useApp();
+  const location = useLocation();
 
-  if (loadingProfile) {
-    return (
-      <div className="min-h-screen bg-cream flex items-center justify-center">
-        <div className="w-8 h-8 border-3 border-sand border-t-warm-brown rounded-full animate-spin" />
-      </div>
-    );
+  if (loadingAuth || loadingProfile) {
+    return <FullPageLoader />;
   }
 
-  if (!profile) {
+  if (!authUser && !isDemo) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
+
+  if (authUser && !isDemo && !profile) {
     return <Navigate to="/onboarding" replace />;
+  }
+
+  return <>{children}</>;
+};
+
+/**
+ * Requires an authenticated user (used for /onboarding so profiles link to auth.uid()).
+ */
+const AuthRequiredRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { authUser, loadingAuth } = useApp();
+  const location = useLocation();
+
+  if (loadingAuth) {
+    return <FullPageLoader />;
+  }
+
+  if (!authUser) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 
   return <>{children}</>;
@@ -45,12 +71,25 @@ const AppRoutes: React.FC = () => {
         <Routes>
           {/* Public Routes */}
           <Route path="/" element={<LandingPage />} />
-          <Route path="/onboarding" element={<OnboardingPage />} />
+          <Route path="/login" element={<AuthPage mode="login" />} />
+          <Route path="/signup" element={<AuthPage mode="signup" />} />
+          <Route path="/forgot-password" element={<AuthPage mode="forgot-password" />} />
+          <Route path="/reset-password" element={<AuthPage mode="reset-password" />} />
           <Route path="/how-it-matches" element={<HowItMatchesPage />} />
           <Route path="/opportunities" element={<OpportunitiesPage />} />
           <Route path="/opportunities/:id" element={<OpportunityDetailsPage />} />
 
-          {/* Protected Routes */}
+          {/* Auth-gated Onboarding */}
+          <Route
+            path="/onboarding"
+            element={
+              <AuthRequiredRoute>
+                <OnboardingPage />
+              </AuthRequiredRoute>
+            }
+          />
+
+          {/* Protected Routes (Login required, or separate Demo Preview) */}
           <Route
             path="/dashboard"
             element={

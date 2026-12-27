@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import {
   User,
   GraduationCap,
   Sparkles,
   MapPin,
   Edit3,
-  RotateCcw,
+  LogOut,
   Compass,
   CheckCircle,
   Briefcase,
@@ -20,7 +20,8 @@ import { Modal } from '../components/FeedbackAndModals';
 import { StudentProfile } from '../types';
 
 export const ProfilePage: React.FC = () => {
-  const { profile, loadingProfile, updateProfile, loadDemoUser } = useApp();
+  const { authUser, isDemo, profile, loadingProfile, updateProfile, loadDemoUser, signOutUser, exitDemoMode } = useApp();
+  const navigate = useNavigate();
   const { completeness, completenessNudge } = useProfile();
   const [isEditing, setIsEditing] = useState(false);
 
@@ -35,10 +36,15 @@ export const ProfilePage: React.FC = () => {
     setIsEditing(false);
   };
 
+  const handleLogout = async () => {
+    await signOutUser();
+    navigate('/');
+  };
+
   return (
     <div className="min-h-screen bg-cream pb-24 pt-6">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-        {/* Header Strip with Edit CTA and Persona Switcher */}
+        {/* Header Strip with Edit CTA and Account/Demo Badge */}
         <div className="bg-surface border border-sand rounded-3xl p-6 sm:p-8 shadow-warm-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-center gap-4">
             <div className="w-16 h-16 rounded-2xl bg-warm-brown text-white font-serif text-2xl font-bold flex items-center justify-center shadow-warm">
@@ -48,17 +54,26 @@ export const ProfilePage: React.FC = () => {
                 .join('')}
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="font-serif text-2xl sm:text-3xl font-bold text-deep-brown">
                   {profile.name}
                 </h1>
-                <span className="text-xs px-2.5 py-0.5 rounded-full bg-sage/15 text-sage font-bold border border-sage/30">
-                  Active Persona
+                <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold border ${
+                  isDemo
+                    ? 'bg-amber-status/10 text-amber-status-dark border-amber-status/30'
+                    : 'bg-sage/15 text-sage border-sage/30'
+                }`}>
+                  {isDemo ? 'Demo Preview' : 'Verified Account'}
                 </span>
               </div>
               <p className="text-xs text-muted-brown mt-0.5">
                 {profile.degree} in {profile.branch} · Year {profile.year} · CGPA {profile.cgpa.toFixed(1)} / 10
               </p>
+              {!isDemo && authUser?.email && (
+                <p className="text-[11px] text-warm-brown font-medium mt-0.5">
+                  Signed in as {authUser.email}
+                </p>
+              )}
             </div>
           </div>
 
@@ -71,53 +86,76 @@ export const ProfilePage: React.FC = () => {
               <Edit3 className="w-3.5 h-3.5" />
               <span>Edit Profile</span>
             </button>
+            {isDemo ? (
+              <button
+                type="button"
+                onClick={async () => {
+                  await exitDemoMode();
+                  navigate('/');
+                }}
+                className="px-4 py-2.5 rounded-xl bg-surface border border-sand text-xs font-bold text-deep-brown hover:border-warm-brown transition-colors"
+              >
+                Exit Demo
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="px-4 py-2.5 rounded-xl bg-surface border border-sand text-xs font-bold text-terracotta hover:bg-terracotta/10 transition-colors flex items-center gap-1.5"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Log Out</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Quick Pitch Persona Switcher Box */}
-        <div className="p-4 rounded-2xl bg-beige/40 border border-sand/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-warm-brown flex-shrink-0" />
-            <span className="text-xs text-deep-brown font-semibold">
-              Pitch Demo Persona Switcher:
-            </span>
+        {/* Demo Persona Switcher ONLY when in isolated Demo Preview */}
+        {isDemo && (
+          <div className="p-4 rounded-2xl bg-beige/40 border border-sand/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-warm-brown flex-shrink-0" />
+              <span className="text-xs text-deep-brown font-semibold">
+                Demo Persona Switcher (Preview Only):
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => loadDemoUser('demo-ananya')}
+                className={`px-3 py-1.5 rounded-lg border font-medium ${
+                  profile.id === 'demo-ananya' || profile.name === 'Ananya Rao'
+                    ? 'bg-warm-brown text-white border-warm-brown'
+                    : 'bg-surface text-deep-brown border-sand hover:bg-beige/40'
+                }`}
+              >
+                Ananya (AI/DS 2nd Yr · 7.6)
+              </button>
+              <button
+                type="button"
+                onClick={() => loadDemoUser('alternate-rohan')}
+                className={`px-3 py-1.5 rounded-lg border font-medium ${
+                  profile.id === 'alternate-rohan' || profile.name === 'Rohan Sharma'
+                    ? 'bg-warm-brown text-white border-warm-brown'
+                    : 'bg-surface text-deep-brown border-sand hover:bg-beige/40'
+                }`}
+              >
+                Rohan (Mech 3rd Yr · 8.7)
+              </button>
+              <button
+                type="button"
+                onClick={() => loadDemoUser('alternate-priya')}
+                className={`px-3 py-1.5 rounded-lg border font-medium ${
+                  profile.id === 'alternate-priya' || profile.name === 'Priya Sundaram'
+                    ? 'bg-warm-brown text-white border-warm-brown'
+                    : 'bg-surface text-deep-brown border-sand hover:bg-beige/40'
+                }`}
+              >
+                Priya (Finance 4th Yr · 8.2)
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap gap-2 text-xs">
-            <button
-              type="button"
-              onClick={() => loadDemoUser('demo-ananya')}
-              className={`px-3 py-1.5 rounded-lg border font-medium ${
-                profile.id === 'demo-ananya' || profile.name === 'Ananya Rao'
-                  ? 'bg-warm-brown text-white border-warm-brown'
-                  : 'bg-surface text-deep-brown border-sand hover:bg-beige/40'
-              }`}
-            >
-              Ananya (AI/DS 2nd Yr · 7.6)
-            </button>
-            <button
-              type="button"
-              onClick={() => loadDemoUser('alternate-rohan')}
-              className={`px-3 py-1.5 rounded-lg border font-medium ${
-                profile.id === 'alternate-rohan' || profile.name === 'Rohan Sharma'
-                  ? 'bg-warm-brown text-white border-warm-brown'
-                  : 'bg-surface text-deep-brown border-sand hover:bg-beige/40'
-              }`}
-            >
-              Rohan (Mech 3rd Yr · 8.7)
-            </button>
-            <button
-              type="button"
-              onClick={() => loadDemoUser('alternate-priya')}
-              className={`px-3 py-1.5 rounded-lg border font-medium ${
-                profile.id === 'alternate-priya' || profile.name === 'Priya Sundaram'
-                  ? 'bg-warm-brown text-white border-warm-brown'
-                  : 'bg-surface text-deep-brown border-sand hover:bg-beige/40'
-              }`}
-            >
-              Priya (Finance 4th Yr · 8.2)
-            </button>
-          </div>
-        </div>
+        )}
 
         {/* Profile Details Sections */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

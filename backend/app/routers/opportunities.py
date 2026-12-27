@@ -1,6 +1,7 @@
 from typing import List, Optional
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
+from app.auth import AuthenticatedUser, get_optional_authenticated_user
 from app.database import db
 from app.schemas import Opportunity
 from app.services.date_utils import get_days_left, is_opportunity_expired
@@ -20,7 +21,7 @@ def list_opportunities(
     min_match: Optional[int] = Query(default=None),
     deadline_within: Optional[str] = Query(default=None),
     sort: Optional[str] = Query(default="match"),
-    x_profile_id: Optional[str] = Header(default=None, alias="X-Profile-Id"),
+    user: Optional[AuthenticatedUser] = Depends(get_optional_authenticated_user),
 ) -> List[Opportunity]:
     """List approved opportunities with search, filter, NLP skill matching, and ML match sorting."""
     items = db.list_opportunities(approval_status="approved")
@@ -89,7 +90,7 @@ def list_opportunities(
                 filtered_items.append(opp)
         items = filtered_items
 
-    student = db.get_student_by_id(x_profile_id.strip()) if x_profile_id and x_profile_id.strip() else None
+    student = db.get_student_by_id(user.id) if user else None
     score_map = {}
     if student and items:
         matches = evaluate_matches_batch(student, items)

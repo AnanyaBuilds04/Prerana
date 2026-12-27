@@ -505,6 +505,30 @@ class DatabaseRepository:
             ).fetchone()
             return _row_to_student(dict(row)) if row else profile
 
+    def get_demo_persona(self, persona_id: str) -> Optional[StudentProfile]:
+        """Return a read-only demo persona template without reading or writing DB user rows."""
+        students, _ = _load_seed_json()
+        raw_persona = next((s for s in students if s["id"] == persona_id), None)
+        if not raw_persona:
+            return None
+        return StudentProfile(
+            id=raw_persona["id"],
+            name=raw_persona["name"],
+            email=None,
+            branch=raw_persona["branch"],
+            degree=raw_persona["degree"],
+            year=int(raw_persona["year"]),
+            cgpa=float(raw_persona["cgpa"]),
+            cgpaScale=raw_persona.get("cgpaScale", "10"),
+            location=raw_persona["location"],
+            openToRemote=bool(raw_persona.get("openToRemote", True)),
+            skills=list(raw_persona.get("skills", [])),
+            interests=list(raw_persona.get("interests", [])),
+            careerGoal=raw_persona.get("careerGoal", ""),
+            preferredTypes=list(raw_persona.get("preferredTypes", [])),
+            experienceLevel=raw_persona.get("experienceLevel", "Beginner"),
+        )
+
     def activate_demo_student(
         self, persona_id: str, browser_profile_id: Optional[str] = None
     ) -> Optional[StudentProfile]:
@@ -571,7 +595,8 @@ class DatabaseRepository:
             return [
                 _row_to_student(r)
                 for r in (res.data or [])
-                if r.get("email")
+                if not r.get("is_demo")
+                and r.get("email")
                 and str(r.get("email")).strip()
                 and not str(r.get("email")).strip().endswith("@example.edu")
             ]
@@ -579,7 +604,8 @@ class DatabaseRepository:
             rows = conn.execute(
                 """
                 SELECT * FROM students
-                WHERE email IS NOT NULL
+                WHERE is_demo = 0
+                  AND email IS NOT NULL
                   AND TRIM(email) != ''
                   AND LOWER(TRIM(email)) NOT LIKE '%@example.edu'
                 """
@@ -934,22 +960,27 @@ class DatabaseRepository:
                 (student_id, opportunity_id, sent_date, recipient_email, status),
             )
 
-    def list_reminder_logs(self, limit: int = 50) -> List[Dict[str, Any]]:
+    def list_reminder_logs(
+        self, limit: int = 50, student_id: Optional[str] = None
+    ) -> List[Dict[str, Any]]:
         if self.supabase:
-            res = (
-                self.supabase.table("deadline_reminder_logs")
-                .select("*")
-                .order("sent_at", desc=True)
-                .limit(limit)
-                .execute()
-            )
+            query = self.supabase.table("deadline_reminder_logs").select("*")
+            if student_id:
+                query = query.eq("student_id", student_id)
+            res = query.order("sent_at", desc=True).limit(limit).execute()
             return res.data or []
 
         with self._get_sqlite_conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM deadline_reminder_logs ORDER BY sent_at DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
+            if student_id:
+                rows = conn.execute(
+                    "SELECT * FROM deadline_reminder_logs WHERE student_id = ? ORDER BY sent_at DESC LIMIT ?",
+                    (student_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM deadline_reminder_logs ORDER BY sent_at DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
             return [dict(r) for r in rows]
 
 

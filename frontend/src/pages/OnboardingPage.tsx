@@ -6,7 +6,7 @@ import { ProfileForm } from '../components/ProfileForm';
 import { StudentProfile } from '../types';
 
 export const OnboardingPage: React.FC = () => {
-  const { updateProfile, loadDemoUser } = useApp();
+  const { authUser, profile, updateProfile, loadDemoUser } = useApp();
   const navigate = useNavigate();
 
   const handleSkipDemo = async () => {
@@ -18,6 +18,12 @@ export const OnboardingPage: React.FC = () => {
     await updateProfile(newProfile);
     navigate('/dashboard');
   };
+
+  const initialFormProfile: Partial<StudentProfile> | undefined = profile
+    ? profile
+    : authUser?.email
+    ? { email: authUser.email }
+    : undefined;
 
   return (
     <div className="min-h-screen bg-cream py-10 px-4 sm:px-6 lg:px-8 flex flex-col justify-center">
@@ -43,7 +49,7 @@ export const OnboardingPage: React.FC = () => {
             className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-surface border border-sand hover:border-warm-brown text-deep-brown text-xs font-bold transition-all shadow-warm-sm"
           >
             <Sparkles className="w-3.5 h-3.5 text-warm-brown" />
-            <span>Skip: use demo student</span>
+            <span>Skip: preview demo student</span>
           </button>
         </div>
 
@@ -51,6 +57,7 @@ export const OnboardingPage: React.FC = () => {
         <div className="bg-surface border border-sand rounded-3xl p-6 sm:p-10 shadow-warm-md">
           <ProfileForm
             isWizardMode
+            initialProfile={initialFormProfile}
             onSubmit={handleFormSubmit}
           />
         </div>

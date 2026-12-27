@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 
 export function useProfile() {
-  const { profile, loadingProfile, updateProfile, loadDemoUser, resetDemoUser } = useApp();
+  const { profile, loadingProfile, updateProfile, loadDemoUser, exitDemoMode } = useApp();
 
   const completeness = useMemo(() => {
     if (!profile) return 0;
@@ -39,7 +39,7 @@ export function useProfile() {
     completenessNudge,
     updateProfile,
     loadDemoUser,
-    resetDemoUser,
+    exitDemoMode,
     hasProfile: !!profile,
   };
 }

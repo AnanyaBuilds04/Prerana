@@ -1,9 +1,9 @@
--- PRERANA PostgreSQL / Supabase Schema
--- Run this SQL in your Supabase SQL Editor (https://supabase.com -> SQL Editor -> New Query)
+-- PRERANA PostgreSQL / Supabase Schema with Row Level Security (RLS)
+-- Run in Supabase SQL Editor (https://supabase.com -> SQL Editor -> New Query)
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- 1. Students table (single active student supported via is_current, no login required)
+-- 1. Students table (id stores Supabase Auth UUID string auth.uid()::text for real users)
 CREATE TABLE IF NOT EXISTS public.students (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS public.students (
 
 CREATE INDEX IF NOT EXISTS idx_students_is_current ON public.students (is_current);
 
--- 2. Opportunities table (seeded from frontend/src/data/opportunities.json; CSV kept separate)
+-- 2. Opportunities table (public read for approved rows; never auto-deleted)
 CREATE TABLE IF NOT EXISTS public.opportunities (
     id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS public.applications (
 
 CREATE INDEX IF NOT EXISTS idx_applications_student_id ON public.applications (student_id);
 
--- 5. Daily Deadline Email Reminder Log (prevents duplicate emails on the same day)
+-- 5. Daily Deadline Email Reminder Log
 CREATE TABLE IF NOT EXISTS public.deadline_reminder_logs (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     student_id TEXT NOT NULL REFERENCES public.students(id) ON DELETE CASCADE,
@@ -100,7 +100,57 @@ CREATE TABLE IF NOT EXISTS public.deadline_reminder_logs (
 
 CREATE INDEX IF NOT EXISTS idx_reminder_logs_student_date ON public.deadline_reminder_logs (student_id, sent_date);
 
--- 6. Ensure Supabase service_role (used by FastAPI backend) has full privileges
+-- 6. Row Level Security (RLS) on user tables & public opportunities read access
+ALTER TABLE public.students ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.saved_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.applications ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.deadline_reminder_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.opportunities ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "students_select_own" ON public.students;
+CREATE POLICY "students_select_own" ON public.students
+    FOR SELECT TO authenticated
+    USING (auth.uid()::text = id AND is_demo = FALSE);
+
+DROP POLICY IF EXISTS "students_insert_own" ON public.students;
+CREATE POLICY "students_insert_own" ON public.students
+    FOR INSERT TO authenticated
+    WITH CHECK (auth.uid()::text = id AND is_demo = FALSE);
+
+DROP POLICY IF EXISTS "students_update_own" ON public.students;
+CREATE POLICY "students_update_own" ON public.students
+    FOR UPDATE TO authenticated
+    USING (auth.uid()::text = id AND is_demo = FALSE)
+    WITH CHECK (auth.uid()::text = id AND is_demo = FALSE);
+
+DROP POLICY IF EXISTS "students_delete_own" ON public.students;
+CREATE POLICY "students_delete_own" ON public.students
+    FOR DELETE TO authenticated
+    USING (auth.uid()::text = id AND is_demo = FALSE);
+
+DROP POLICY IF EXISTS "saved_items_own_all" ON public.saved_items;
+CREATE POLICY "saved_items_own_all" ON public.saved_items
+    FOR ALL TO authenticated
+    USING (auth.uid()::text = student_id)
+    WITH CHECK (auth.uid()::text = student_id);
+
+DROP POLICY IF EXISTS "applications_own_all" ON public.applications;
+CREATE POLICY "applications_own_all" ON public.applications
+    FOR ALL TO authenticated
+    USING (auth.uid()::text = student_id)
+    WITH CHECK (auth.uid()::text = student_id);
+
+DROP POLICY IF EXISTS "reminder_logs_select_own" ON public.deadline_reminder_logs;
+CREATE POLICY "reminder_logs_select_own" ON public.deadline_reminder_logs
+    FOR SELECT TO authenticated
+    USING (auth.uid()::text = student_id);
+
+DROP POLICY IF EXISTS "opportunities_public_read" ON public.opportunities;
+CREATE POLICY "opportunities_public_read" ON public.opportunities
+    FOR SELECT TO anon, authenticated
+    USING (approval_status = 'approved');
+
+-- 7. Ensure Supabase service_role (used by FastAPI backend) has full privileges
 GRANT USAGE ON SCHEMA public TO service_role;
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO service_role;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO service_role;

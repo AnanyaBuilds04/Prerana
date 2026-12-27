@@ -16,7 +16,6 @@ import {
   Compass,
 } from 'lucide-react';
 import { StudentProfile, OpportunityType, ExperienceLevel } from '../types';
-import { getOrCreateBrowserProfileId } from '../api/client';
 
 export interface ProfileFormProps {
   initialProfile?: Partial<StudentProfile>;
@@ -207,7 +206,7 @@ export const ProfileForm: React.FC<ProfileFormProps> = ({
 
     const finalBranch = branch === 'Other' ? customBranch : branch;
     const finalProfile: StudentProfile = {
-      id: initialProfile?.id || getOrCreateBrowserProfileId(),
+      id: initialProfile?.id || 'me',
       name: name.trim(),
       email: email.trim() || undefined,
       degree,

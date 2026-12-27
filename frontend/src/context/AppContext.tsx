@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState, useCallback, useMemo } from 'react';
+import type { User } from '@supabase/supabase-js';
 import {
   StudentProfile,
   Opportunity,
@@ -8,14 +9,11 @@ import {
 import {
   fetchCurrentStudent,
   updateStudentProfile,
-  loadDemoStudentProfile,
-  resetDemoProfile,
+  fetchDemoStudentTemplate,
 } from '../api/students';
-import {
-  fetchOpportunities,
-} from '../api/opportunities';
-import { getOrCreateBrowserProfileId, resetBrowserProfileId } from '../api/client';
-import { fetchMatchesForStudent } from '../api/matches';
+import { fetchOpportunities } from '../api/opportunities';
+import { clearLegacyDemoStorage } from '../api/client';
+import { fetchMatchesForStudent, fetchMatchesForDemo } from '../api/matches';
 import {
   fetchSavedOpportunityIds,
   saveOpportunityApi,
@@ -24,6 +22,8 @@ import {
   applyOpportunityApi,
   fetchNotificationsApi,
 } from '../api/saved';
+import { supabase, isSupabaseAuthConfigured } from '../lib/supabase';
+import { getDaysLeft } from '../lib/dates';
 
 export interface ToastMessage {
   id: string;
@@ -32,7 +32,16 @@ export interface ToastMessage {
   type?: 'success' | 'info' | 'warning' | 'error';
 }
 
+interface AuthResult {
+  needsEmailVerification?: boolean;
+}
+
 interface AppContextType {
+  authUser: User | null;
+  loadingAuth: boolean;
+  authConfigured: boolean;
+  isPasswordRecovery: boolean;
+  isDemo: boolean;
   profile: StudentProfile | null;
   loadingProfile: boolean;
   savedIds: string[];
@@ -46,10 +55,16 @@ interface AppContextType {
   toasts: ToastMessage[];
   lastRankUpdateBanner: string | null;
   dismissRankBanner: () => void;
-  // Actions
+  // Auth actions
+  signUpWithEmail: (email: string, password: string) => Promise<AuthResult>;
+  signInWithEmail: (email: string, password: string) => Promise<void>;
+  signOutUser: () => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
+  updateUserPassword: (newPassword: string) => Promise<void>;
+  // Account & demo actions
   updateProfile: (profile: StudentProfile) => Promise<void>;
   loadDemoUser: (personaId?: string) => Promise<void>;
-  resetDemoUser: () => Promise<void>;
+  exitDemoMode: () => Promise<void>;
   toggleSave: (opportunityId: string) => Promise<boolean>;
   applyOpportunity: (opportunityId: string) => Promise<void>;
   markAllNotificationsRead: () => void;
@@ -59,6 +74,7 @@ interface AppContextType {
   refreshData: () => Promise<void>;
 }
 
+const DEMO_SESSION_KEY = 'prerana_demo_persona';
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 function toMatchMap(list: MatchResult[]): Record<string, MatchResult> {
@@ -69,7 +85,47 @@ function toMatchMap(list: MatchResult[]): Record<string, MatchResult> {
   return map;
 }
 
+function buildDemoNotifications(
+  demoProfile: StudentProfile,
+  opps: Opportunity[],
+  saved: string[],
+  matches: MatchResult[]
+): NotificationItem[] {
+  const items: NotificationItem[] = [];
+  saved.forEach((id) => {
+    const opp = opps.find((o) => o.id === id);
+    const days = opp ? getDaysLeft(opp.deadline) : null;
+    if (opp && days !== null && days >= 0 && days <= 7) {
+      const label = days === 0 ? 'Closes today' : days === 1 ? '1 day left' : `${days} days left`;
+      items.push({
+        id: `demo-deadline-${opp.id}`,
+        title: `Deadline Urgency: ${opp.title}`,
+        message: `${label}! Complete your submission on time.`,
+        type: 'deadline',
+        opportunityId: opp.id,
+        timestamp: 'Just now',
+        read: false,
+      });
+    }
+  });
+  const strongCount = matches.filter((m) => m.score >= 75).length;
+  items.push({
+    id: 'demo-match-summary',
+    title: `${strongCount} high-fit ML matches waiting`,
+    message: `Demo preview for ${demoProfile.name}: ${strongCount} opportunities scored 75%+ match.`,
+    type: 'match',
+    timestamp: 'Demo preview',
+    read: false,
+  });
+  return items;
+}
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [loadingAuth, setLoadingAuth] = useState<boolean>(isSupabaseAuthConfigured);
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(false);
+  const [isDemo, setIsDemo] = useState<boolean>(false);
+
   const [profile, setProfile] = useState<StudentProfile | null>(null);
   const [loadingProfile, setLoadingProfile] = useState<boolean>(true);
   const [savedIds, setSavedIds] = useState<string[]>([]);
@@ -98,44 +154,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setLastRankUpdateBanner(null);
   }, []);
 
-  // Initial load
-  useEffect(() => {
-    let isMounted = true;
+  const clearUserState = useCallback(() => {
+    setProfile(null);
+    setSavedIds([]);
+    setAppliedIds([]);
+    setMatchesById({});
+    setNotifications([]);
+    setLastRankUpdateBanner(null);
+  }, []);
 
-    async function init() {
+  const loadAuthenticatedAccount = useCallback(
+    async (user: User, activeOpps?: Opportunity[]) => {
+      setLoadingProfile(true);
+      setIsDemo(false);
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        window.sessionStorage.removeItem(DEMO_SESSION_KEY);
+      }
       try {
-        setLoadingProfile(true);
-        setLoadingOpportunities(true);
-        setOpportunitiesError(null);
-        getOrCreateBrowserProfileId();
-
-        const [studentRes, oppsRes, savedRes, appliedRes] = await Promise.allSettled([
+        const [studentRes, savedRes, appliedRes] = await Promise.allSettled([
           fetchCurrentStudent(),
-          fetchOpportunities(),
           fetchSavedOpportunityIds(),
           fetchAppliedOpportunityIds(),
         ]);
 
-        if (!isMounted) return;
-
         const student = studentRes.status === 'fulfilled' ? studentRes.value : null;
         if (studentRes.status === 'rejected') {
-          console.error('Failed to fetch current student:', studentRes.reason);
+          console.error('Failed to load profile:', studentRes.reason);
         }
+
         setProfile(student);
-
-        if (oppsRes.status === 'fulfilled') {
-          setOpportunities(oppsRes.value);
-          setOpportunitiesError(null);
-        } else {
-          console.error('Failed to fetch opportunities:', oppsRes.reason);
-          const msg =
-            oppsRes.reason instanceof Error
-              ? oppsRes.reason.message
-              : 'Unable to load opportunities right now.';
-          setOpportunitiesError(msg);
-        }
-
         setSavedIds(savedRes.status === 'fulfilled' ? savedRes.value : []);
         setAppliedIds(appliedRes.status === 'fulfilled' ? appliedRes.value : []);
 
@@ -144,25 +191,80 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             fetchMatchesForStudent(student),
             fetchNotificationsApi(student),
           ]);
-          if (isMounted) {
-            setMatchesById(
-              matchesRes.status === 'fulfilled' ? toMatchMap(matchesRes.value) : {}
-            );
-            setNotifications(
-              notifsRes.status === 'fulfilled' ? notifsRes.value : []
-            );
-          }
+          setMatchesById(
+            matchesRes.status === 'fulfilled' ? toMatchMap(matchesRes.value) : {}
+          );
+          setNotifications(
+            notifsRes.status === 'fulfilled' ? notifsRes.value : []
+          );
         } else {
-          const notifsRes = await Promise.allSettled([fetchNotificationsApi(null)]);
-          if (isMounted) {
-            setMatchesById({});
-            setNotifications(
-              notifsRes[0].status === 'fulfilled' ? notifsRes[0].value : []
-            );
+          setMatchesById({});
+          setNotifications([]);
+        }
+
+        // Refresh personalized opportunities if none loaded yet
+        if (!activeOpps?.length) {
+          try {
+            const opps = await fetchOpportunities(undefined, student);
+            setOpportunities(opps);
+            setOpportunitiesError(null);
+          } catch {
+            // keep existing error handling
           }
         }
+      } finally {
+        setLoadingProfile(false);
+      }
+    },
+    []
+  );
+
+  const loadDemoPreviewState = useCallback(
+    async (personaId: string, oppsList: Opportunity[], notify = true) => {
+      setLoadingProfile(true);
+      try {
+        const demoUser = await fetchDemoStudentTemplate(personaId);
+        const demoMatches = await fetchMatchesForDemo(demoUser);
+        setIsDemo(true);
+        setProfile(demoUser);
+        setSavedIds([]);
+        setAppliedIds([]);
+        setMatchesById(toMatchMap(demoMatches));
+        setNotifications(buildDemoNotifications(demoUser, oppsList, [], demoMatches));
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+          window.sessionStorage.setItem(DEMO_SESSION_KEY, personaId);
+        }
+        if (notify) {
+          showToast(
+            `Previewing Demo Profile: ${demoUser.name}. Real accounts are unaffected.`,
+            'info'
+          );
+        }
       } catch (err) {
-        console.error('Initialization error:', err);
+        const msg = err instanceof Error ? err.message : 'Unable to load demo profile.';
+        showToast(msg, 'error');
+      } finally {
+        setLoadingProfile(false);
+      }
+    },
+    [showToast]
+  );
+
+  // Initial load: public opportunities + restore Supabase session (persists across refresh)
+  useEffect(() => {
+    let isMounted = true;
+    clearLegacyDemoStorage();
+
+    async function bootstrap() {
+      setLoadingOpportunities(true);
+      setOpportunitiesError(null);
+      let loadedOpps: Opportunity[] = [];
+      try {
+        loadedOpps = await fetchOpportunities();
+        if (isMounted) {
+          setOpportunities(loadedOpps);
+        }
+      } catch (err) {
         if (isMounted) {
           setOpportunitiesError(
             err instanceof Error ? err.message : 'Unable to load opportunities right now.'
@@ -170,17 +272,94 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       } finally {
         if (isMounted) {
-          setLoadingProfile(false);
           setLoadingOpportunities(false);
+        }
+      }
+
+      if (!supabase) {
+        if (isMounted) {
+          setLoadingAuth(false);
+          const demoKey =
+            typeof window !== 'undefined' && window.sessionStorage
+              ? window.sessionStorage.getItem(DEMO_SESSION_KEY)
+              : null;
+          if (demoKey) {
+            await loadDemoPreviewState(demoKey, loadedOpps, false);
+          } else {
+            setLoadingProfile(false);
+          }
+        }
+        return;
+      }
+
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!isMounted) return;
+
+        const sessionUser = data.session?.user ?? null;
+        setAuthUser(sessionUser);
+        setLoadingAuth(false);
+
+        if (sessionUser) {
+          await loadAuthenticatedAccount(sessionUser, loadedOpps);
+        } else {
+          const demoKey =
+            typeof window !== 'undefined' && window.sessionStorage
+              ? window.sessionStorage.getItem(DEMO_SESSION_KEY)
+              : null;
+          if (demoKey) {
+            await loadDemoPreviewState(demoKey, loadedOpps, false);
+          } else {
+            clearUserState();
+            setLoadingProfile(false);
+          }
+        }
+      } catch (err) {
+        console.error('Auth bootstrap error:', err);
+        if (isMounted) {
+          setLoadingAuth(false);
+          setLoadingProfile(false);
         }
       }
     }
 
-    init();
+    bootstrap();
+
+    if (!supabase) {
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!isMounted) return;
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      }
+      const nextUser = session?.user ?? null;
+      setAuthUser(nextUser);
+      setLoadingAuth(false);
+
+      if (event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+        if (nextUser) {
+          void loadAuthenticatedAccount(nextUser);
+        }
+      } else if (event === 'SIGNED_OUT') {
+        setIsDemo(false);
+        setIsPasswordRecovery(false);
+        if (typeof window !== 'undefined' && window.sessionStorage) {
+          window.sessionStorage.removeItem(DEMO_SESSION_KEY);
+        }
+        clearUserState();
+        setLoadingProfile(false);
+      }
+    });
+
     return () => {
       isMounted = false;
+      listener.subscription.unsubscribe();
     };
-  }, []);
+  }, [clearUserState, loadAuthenticatedAccount, loadDemoPreviewState]);
 
   const refreshData = useCallback(async () => {
     setLoadingOpportunities(true);
@@ -188,7 +367,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     try {
       const opps = await fetchOpportunities(undefined, profile);
       setOpportunities(opps);
-      if (profile) {
+      if (authUser && !isDemo && profile) {
         const [matchesRes, notifsRes] = await Promise.allSettled([
           fetchMatchesForStudent(profile),
           fetchNotificationsApi(profile),
@@ -199,6 +378,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (notifsRes.status === 'fulfilled') {
           setNotifications(notifsRes.value);
         }
+      } else if (isDemo && profile) {
+        const demoMatches = await fetchMatchesForDemo(profile);
+        setMatchesById(toMatchMap(demoMatches));
+        setNotifications(buildDemoNotifications(profile, opps, savedIds, demoMatches));
       }
     } catch (err) {
       const msg =
@@ -207,9 +390,105 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } finally {
       setLoadingOpportunities(false);
     }
-  }, [profile]);
+  }, [authUser, isDemo, profile, savedIds]);
 
-  // Lookup precomputed API match for any opportunity
+  const signUpWithEmail = useCallback(
+    async (email: string, password: string): Promise<AuthResult> => {
+      if (!supabase) {
+        throw new Error(
+          'Supabase Auth is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+        );
+      }
+      setIsDemo(false);
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        window.sessionStorage.removeItem(DEMO_SESSION_KEY);
+      }
+      const redirectTo = `${window.location.origin}/onboarding`;
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: { emailRedirectTo: redirectTo },
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      if (data.session?.user) {
+        setAuthUser(data.session.user);
+        await loadAuthenticatedAccount(data.session.user);
+        return { needsEmailVerification: false };
+      }
+      return { needsEmailVerification: true };
+    },
+    [loadAuthenticatedAccount]
+  );
+
+  const signInWithEmail = useCallback(
+    async (email: string, password: string): Promise<void> => {
+      if (!supabase) {
+        throw new Error(
+          'Supabase Auth is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+        );
+      }
+      setIsDemo(false);
+      if (typeof window !== 'undefined' && window.sessionStorage) {
+        window.sessionStorage.removeItem(DEMO_SESSION_KEY);
+      }
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error) {
+        throw new Error(error.message);
+      }
+      if (data.user) {
+        setAuthUser(data.user);
+        await loadAuthenticatedAccount(data.user);
+      }
+    },
+    [loadAuthenticatedAccount]
+  );
+
+  const signOutUser = useCallback(async () => {
+    if (supabase && authUser) {
+      await supabase.auth.signOut();
+    }
+    setAuthUser(null);
+    setIsDemo(false);
+    setIsPasswordRecovery(false);
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.removeItem(DEMO_SESSION_KEY);
+    }
+    clearUserState();
+    showToast('Logged out successfully', 'info');
+  }, [authUser, clearUserState, showToast]);
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    if (!supabase) {
+      throw new Error(
+        'Supabase Auth is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+      );
+    }
+    const redirectTo = `${window.location.origin}/reset-password`;
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo,
+    });
+    if (error) {
+      throw new Error(error.message);
+    }
+  }, []);
+
+  const updateUserPassword = useCallback(async (newPassword: string) => {
+    if (!supabase) {
+      throw new Error('Supabase Auth is not configured.');
+    }
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      throw new Error(error.message);
+    }
+    setIsPasswordRecovery(false);
+    showToast('Password updated successfully!', 'success');
+  }, [showToast]);
+
   const getMatch = useCallback(
     (opportunity: Opportunity): MatchResult | null => {
       if (!profile) return null;
@@ -218,15 +497,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [profile, matchesById]
   );
 
-  // Update profile and detect ranking shifts via backend API matches
   const handleUpdateProfile = useCallback(
     async (updated: StudentProfile) => {
+      if (isDemo) {
+        const prevScores = opportunities.map((opp) => ({
+          id: opp.id,
+          score: matchesById[opp.id]?.score ?? 0,
+        }));
+        const nextMatches = await fetchMatchesForDemo(updated);
+        const nextMap = toMatchMap(nextMatches);
+        setProfile(updated);
+        setMatchesById(nextMap);
+        setNotifications(buildDemoNotifications(updated, opportunities, savedIds, nextMatches));
+        let changedCount = 0;
+        for (let i = 0; i < prevScores.length; i++) {
+          if (Math.abs(prevScores[i].score - (nextMap[prevScores[i].id]?.score ?? 0)) >= 4) {
+            changedCount++;
+          }
+        }
+        showToast('Updated Demo Preview profile (not saved to any real account)', 'info');
+        setLastRankUpdateBanner(
+          `Demo matches updated: ${changedCount > 0 ? changedCount : 3} opportunities changed ranking.`
+        );
+        return;
+      }
+
+      if (!authUser) {
+        throw new Error('Please sign in before saving your profile.');
+      }
+
       const prevScores = opportunities.map((opp) => ({
         id: opp.id,
         score: matchesById[opp.id]?.score ?? 0,
       }));
 
-      const saved = await updateStudentProfile(updated);
+      const saved = await updateStudentProfile({
+        ...updated,
+        id: authUser.id,
+        email: updated.email || authUser.email || undefined,
+      });
       setProfile(saved);
 
       const [newMatches, opps, notifs] = await Promise.all([
@@ -248,54 +557,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
       }
 
-      showToast('Profile updated successfully!', 'success');
+      showToast('Profile saved to your account!', 'success');
       setLastRankUpdateBanner(
         `Your matches were updated: ${changedCount > 0 ? changedCount : 3} opportunities changed ranking.`
       );
     },
-    [opportunities, matchesById, showToast]
+    [authUser, isDemo, opportunities, matchesById, savedIds, showToast]
   );
 
   const handleLoadDemo = useCallback(
     async (personaId = 'demo-ananya') => {
-      setLoadingProfile(true);
-      try {
-        const demoUser = await loadDemoStudentProfile(personaId);
-        setProfile(demoUser);
-        const [matches, opps, saved, applied, notifs] = await Promise.all([
-          fetchMatchesForStudent(demoUser),
-          fetchOpportunities(undefined, demoUser),
-          fetchSavedOpportunityIds(),
-          fetchAppliedOpportunityIds(),
-          fetchNotificationsApi(demoUser),
-        ]);
-        setMatchesById(toMatchMap(matches));
-        setOpportunities(opps);
-        setSavedIds(saved);
-        setAppliedIds(applied);
-        setNotifications(notifs);
-        showToast(`Loaded demo persona: ${demoUser.name}`, 'success');
-      } finally {
-        setLoadingProfile(false);
-      }
+      // Never mutate any real Supabase user account when entering Demo Preview
+      await loadDemoPreviewState(personaId, opportunities, true);
     },
-    [showToast]
+    [loadDemoPreviewState, opportunities]
   );
 
-  const handleResetDemo = useCallback(async () => {
-    await resetDemoProfile();
-    resetBrowserProfileId();
-    setProfile(null);
-    setSavedIds([]);
-    setAppliedIds([]);
-    setMatchesById({});
-    setNotifications([]);
-    setLastRankUpdateBanner(null);
-    showToast('Demo data reset', 'info');
-  }, [showToast]);
+  const exitDemoMode = useCallback(async () => {
+    setIsDemo(false);
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.removeItem(DEMO_SESSION_KEY);
+    }
+    if (authUser) {
+      await loadAuthenticatedAccount(authUser, opportunities);
+    } else {
+      clearUserState();
+    }
+    showToast('Exited Demo Preview', 'info');
+  }, [authUser, clearUserState, loadAuthenticatedAccount, opportunities, showToast]);
 
   const toggleSave = useCallback(
     async (opportunityId: string): Promise<boolean> => {
+      if (isDemo) {
+        const exists = savedIds.includes(opportunityId);
+        const next = exists
+          ? savedIds.filter((id) => id !== opportunityId)
+          : [...savedIds, opportunityId];
+        setSavedIds(next);
+        showToast(
+          exists ? 'Removed from demo saved list' : 'Saved in Demo Preview (sign up to persist)',
+          exists ? 'info' : 'success'
+        );
+        return !exists;
+      }
+
+      if (!authUser) {
+        showToast('Please log in to save opportunities to your account.', 'info');
+        return false;
+      }
+
       const isSaved = savedIds.includes(opportunityId);
       if (isSaved) {
         const next = await unsaveOpportunityApi(opportunityId);
@@ -309,20 +619,33 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setSavedIds(next);
         const notifs = await fetchNotificationsApi(profile);
         setNotifications(notifs);
-        showToast('Opportunity saved! Added to deadlines tracker', 'success');
+        showToast('Opportunity saved to your account!', 'success');
         return true;
       }
     },
-    [savedIds, profile, showToast]
+    [authUser, isDemo, savedIds, profile, showToast]
   );
 
   const applyOpportunity = useCallback(
     async (opportunityId: string) => {
+      if (isDemo) {
+        if (!appliedIds.includes(opportunityId)) {
+          setAppliedIds((prev) => [...prev, opportunityId]);
+        }
+        showToast('Marked as applied in Demo Preview', 'info');
+        return;
+      }
+
+      if (!authUser) {
+        showToast('Please log in to track your applications.', 'info');
+        return;
+      }
+
       const next = await applyOpportunityApi(opportunityId);
       setAppliedIds(next);
       showToast('Marked as applied! Application tracking active.', 'success', 'Application Recorded');
     },
-    [showToast]
+    [authUser, isDemo, appliedIds, showToast]
   );
 
   const markAllNotificationsRead = useCallback(() => {
@@ -336,6 +659,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   return (
     <AppContext.Provider
       value={{
+        authUser,
+        loadingAuth,
+        authConfigured: isSupabaseAuthConfigured,
+        isPasswordRecovery,
+        isDemo,
         profile,
         loadingProfile,
         savedIds,
@@ -349,9 +677,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toasts,
         lastRankUpdateBanner,
         dismissRankBanner,
+        signUpWithEmail,
+        signInWithEmail,
+        signOutUser,
+        sendPasswordReset,
+        updateUserPassword,
         updateProfile: handleUpdateProfile,
         loadDemoUser: handleLoadDemo,
-        resetDemoUser: handleResetDemo,
+        exitDemoMode,
         toggleSave,
         applyOpportunity,
         markAllNotificationsRead,
